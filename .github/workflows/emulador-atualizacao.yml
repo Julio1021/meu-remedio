@@ -1,8 +1,9 @@
 name: Testar atualização no emulador
 
 # Simula o celular de quem já usa o app: instala a versão que funcionava
-# (268111d), atualiza para a 122 (ca3f6a7) e depois para esta versão, e
-# confere canais de notificação, alarmes e a resposta "Tomei" no Android 14.
+# (268111d), atualiza para a 122 (ca3f6a7), volta ao código de 268111d (131)
+# e depois vai para esta versão; e também 131 com dados limpos -> esta versão.
+# Confere canais, a limpeza única e o lembrete com a tela bloqueada (Android 14).
 on:
   push:
     branches: ["melhorias-**"]
@@ -49,11 +50,14 @@ jobs:
               flutter build apk --release $3 &&
               cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/$2" )
           }
+          # Números de versão crescentes, como no celular: 268111d -> 122 ->
+          # 131 (o mesmo código de 268111d, publicado de novo) -> esta versão.
           git worktree add -f /tmp/v268 268111d
           git worktree add -f /tmp/v122 ca3f6a7
-          build /tmp/v268 app-268.apk --dart-define=AUTOTEST=true
-          build /tmp/v122 app-122.apk ""
-          build . app-autotest.apk --dart-define=AUTOTEST=true
+          build /tmp/v268 app-268.apk "--dart-define=AUTOTEST=true --build-number=100"
+          build /tmp/v122 app-122.apk "--build-number=122"
+          build /tmp/v268 app-131.apk "--dart-define=AUTOTEST=true --build-number=131"
+          build . app-autotest.apk "--dart-define=AUTOTEST=true --build-number=200"
           ls -la *.apk
 
       - name: Habilitar KVM

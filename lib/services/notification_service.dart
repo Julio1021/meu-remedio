@@ -162,38 +162,38 @@ class NotificationService {
     enableVibration: false,
   );
 
-  static final _chAlarm = AndroidNotificationChannel(
-    'dose_alarme_v2',
+  static AndroidNotificationChannel get _chAlarm => AndroidNotificationChannel(
+    'dose_alarme_$_gen',
     'Doses (alarme)',
     description: 'Lembretes de doses com som de alarme, que toca mesmo no modo silencioso',
     importance: Importance.max,
     audioAttributesUsage: AudioAttributesUsage.alarm,
     vibrationPattern: _vibration,
   );
-  static final _chAlarmNoVib = AndroidNotificationChannel(
-    'dose_alarme_sem_vibrar_v2',
+  static AndroidNotificationChannel get _chAlarmNoVib => AndroidNotificationChannel(
+    'dose_alarme_sem_vibrar_$_gen',
     'Doses (alarme, sem vibração)',
     description: 'Lembretes de doses com som de alarme, sem vibrar',
     importance: Importance.max,
     audioAttributesUsage: AudioAttributesUsage.alarm,
     enableVibration: false,
   );
-  static final _chNormal = AndroidNotificationChannel(
-    'dose_normal_v2',
+  static AndroidNotificationChannel get _chNormal => AndroidNotificationChannel(
+    'dose_normal_$_gen',
     'Doses (som de notificação)',
     description: 'Lembretes de doses com o som de notificação do aparelho',
     importance: Importance.max,
     vibrationPattern: _vibration,
   );
-  static final _chNormalNoVib = AndroidNotificationChannel(
-    'dose_normal_sem_vibrar_v2',
+  static AndroidNotificationChannel get _chNormalNoVib => AndroidNotificationChannel(
+    'dose_normal_sem_vibrar_$_gen',
     'Doses (notificação, sem vibração)',
     description: 'Lembretes de doses sem vibrar',
     importance: Importance.max,
     enableVibration: false,
   );
-  static final _chSilent = AndroidNotificationChannel(
-    'dose_discreto_v2',
+  static AndroidNotificationChannel get _chSilent => AndroidNotificationChannel(
+    'dose_discreto_$_gen',
     'Doses (discretas)',
     description: 'Lembretes sem som, para remédios marcados como discretos',
     importance: Importance.high,
@@ -201,11 +201,24 @@ class NotificationService {
     enableVibration: false,
   );
   // Avisos e resumo usam os mesmos canais de sempre (som do aparelho).
-  static final _chAlerts = AndroidNotificationChannel('avisos_v2', 'Avisos',
+  static AndroidNotificationChannel get _chAlerts => AndroidNotificationChannel('avisos_$_gen', 'Avisos',
       description: 'Estoque baixo, vencimento, término de tratamento e manutenção dos lembretes',
       importance: Importance.high);
-  static final _chSummary = AndroidNotificationChannel('resumo_v2', 'Resumo diário',
+  static AndroidNotificationChannel get _chSummary => AndroidNotificationChannel('resumo_$_gen', 'Resumo diário',
       description: 'Resumo das doses do dia', importance: Importance.defaultImportance);
+
+  /// Geração dos canais de sempre: v2 para quem nunca passou pela versão 122
+  /// (ou limpou os dados depois dela); v4 para quem tinha dados dela, cujos
+  /// canais v2 podem ter ficado presos num estado em que o celular não mostra
+  /// nada com a tela bloqueada. Gravada no banco e nunca volta atrás.
+  static String _gen = 'v2';
+
+  /// Ids de todos os canais que a versão 122 e as seguintes podem ter deixado.
+  static const _ids2e3 = [
+    'dose_alarme_v2', 'dose_alarme_sem_vibrar_v2', 'dose_normal_v2', 'dose_normal_sem_vibrar_v2',
+    'dose_discreto_v2', 'avisos_v2', 'resumo_v2',
+    'dose_alarme_v3', 'dose_alarme_sem_vibrar_v3', 'dose_normal_v3', 'dose_normal_sem_vibrar_v3',
+  ];
 
   static List<AndroidNotificationChannel> get _mrDoseChannels =>
       [_chAlarmMr, _chAlarmMrNoVib, _chNormalMr, _chNormalMrNoVib];
@@ -258,9 +271,13 @@ class NotificationService {
     }
     final a = _android;
     if (a != null) {
-      // Os canais de dose de sempre (v2) são recriados com o mesmo id: se a
-      // versão 122 os apagou, o Android devolve os ajustes que o celular já
-      // tinha para eles (prioridade, tela de bloqueio, pop-up, Não perturbar).
+      try {
+        await _migrateFrom122(background: background);
+      } catch (e) {
+        lastError = 'Falha ao arrumar os lembretes da versão anterior: $e';
+      }
+      // Os canais de dose são recriados com o mesmo id a cada abertura: o
+      // Android mantém os ajustes que o celular já tinha para eles.
       for (final ch in [..._deviceDoseChannels, _chSilent, _chAlerts, _chSummary]) {
         await a.createNotificationChannel(ch);
       }
@@ -270,6 +287,52 @@ class NotificationService {
   }
 
   String? _channelsMode;
+
+  /// Limpeza única ao atualizar. Só roda em quem tem marca dos dados da
+  /// versão 122 ou das seguintes (ajustes do som próprio ou da reflexão
+  /// diária, ou canais do som próprio no celular). Nesses casos o celular
+  /// pode ter ficado sem mostrar os lembretes com a tela bloqueada, e só
+  /// limpar os dados do app resolvia. Aqui o app faz o mesmo sozinho, sem
+  /// apagar remédios nem histórico: cancela os lembretes antigos (são
+  /// refeitos a partir do banco logo em seguida), passa as doses para
+  /// canais novos (v4, com os mesmos ajustes dos de sempre) e apaga os
+  /// canais da 122. Quem não tem essas marcas (instalação nova ou dados
+  /// limpos) fica exatamente como está, com os canais v2.
+  Future<void> _migrateFrom122({required bool background}) async {
+    final db = await AppDatabase.open();
+    _gen = (await db.getRaw('canaisDose')) == 'v4' ? 'v4' : 'v2';
+    if (background || await db.getRaw('migracao122') != null) return;
+    final a = _android!;
+    final marks = <String>[];
+    for (final k in ['customSound', 'mrSound', 'dailyReflection']) {
+      if (await db.getRaw(k) != null) marks.add(k);
+    }
+    try {
+      final ids = {for (final c in await a.getNotificationChannels() ?? const <AndroidNotificationChannel>[]) c.id};
+      if (ids.any((id) => id.endsWith('_v3'))) marks.add('canais v3');
+    } catch (_) {}
+    if (marks.isEmpty) {
+      await db.setRaw('migracao122', 'nada a fazer');
+      debugPrint('MIGRACAO122 nada a fazer (sem dados da 122)');
+      return;
+    }
+    await plugin.cancelAll();
+    await db.deleteRaw('customSound');
+    await db.setRaw('mrSound', 'false');
+    _gen = 'v4';
+    await db.setRaw('canaisDose', 'v4');
+    for (final ch in [..._deviceDoseChannels, _chSilent, _chAlerts, _chSummary]) {
+      await a.createNotificationChannel(ch);
+    }
+    for (final id in _ids2e3) {
+      try {
+        await a.deleteNotificationChannel(id);
+      } catch (_) {}
+    }
+    _channelsMode = null;
+    await db.setRaw('migracao122', 'feita: ${marks.join(', ')}');
+    debugPrint('MIGRACAO122 feita (${marks.join(', ')}); doses nos canais v4');
+  }
 
   /// Garante os canais de dose em uso. Os canais de sempre (som do aparelho)
   /// nunca são apagados: apagar um canal faz o celular esquecer os ajustes

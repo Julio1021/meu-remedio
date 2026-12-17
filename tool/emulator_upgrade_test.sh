@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Atualização por cima, como no celular de quem já usa o app:
-#   A) 268111d (funcionava) -> 122 (ca3f6a7) -> esta versão: alarme real.
-#   B) 268111d -> esta versão direto: canais e lembrete de teste.
+# Atualização por cima, como no celular do Júlio:
+#   A) 268111d -> 122 -> 131 (código de 268111d) com os dados -> esta versão:
+#      a limpeza única tem de rodar (doses nos canais v4, v2/v3 apagados).
+#   B) 131 com os dados limpos -> esta versão: nada muda (canais v2).
+# Nos dois, o lembrete de teste tem de aparecer com a tela bloqueada.
 set -x
 PKG=br.com.meuremedio.meu_remedio
 OUT=emulador
@@ -12,66 +14,58 @@ canais() { # $1 = nome do arquivo
   grep -oE "mId='[^']+'[^}]{0,600}" "$OUT/dump-$1.txt" | grep -E "^mId='(dose|avisos|resumo)" \
     | grep -oE "mId='[^']+'|mImportance=[0-9]+|mSound=[^,]+|mDeleted=[a-z]+" | paste -sd' ' | sed "s/ mId=/\nmId=/g" > "$OUT/canais-$1.txt"
   echo "===== CANAIS $1 ====="; cat "$OUT/canais-$1.txt"
-  grep -c "deleted=true\|mDeleted=true" "$OUT/dump-$1.txt" || true
 }
 inst() { adb install "$@" 2>&1 | tee -a $OUT/instalacoes.txt | grep -q Success || { echo "FALHA NA INSTALACAO $*"; echo "FALHA $*" >> $OUT/instalacoes.txt; }; }
 abrir() { adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; adb shell am start -W -n $PKG/.MainActivity; }
+perm() { adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true; }
+bloqueada() { # $1 = nome; espera o lembrete de teste de 1 minuto com a tela bloqueada
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  adb shell input keyevent KEYCODE_SLEEP
+  echo "Tela bloqueada às $(date +%T)"
+  sleep 110
+  shot "$1"
+  adb shell dumpsys notification --noredact > "$OUT/notif-$1.txt"
+  echo "===== NOTIFICACOES $1 ====="
+  grep -E "NotificationRecord\(.*pkg=$PKG|android.title=" "$OUT/notif-$1.txt" | head -20
+}
 adb wait-for-device
 adb shell settings put global window_animation_scale 0
 
-# ---------- A ----------
-inst app-268.apk
-adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
-adb logcat -c
-abrir; sleep 25; shot A1-268-aberto
-canais A1-268
+# ---------- A: 268 -> 122 -> 131 -> nova, com os dados ----------
+inst app-268.apk; perm
+abrir; sleep 25; shot A1-268
 inst -r app-122.apk
-abrir; sleep 20; shot A2-122-aberto
+abrir; sleep 20; shot A2-122
 canais A2-122
-adb logcat -d > $OUT/logcat-A-268-122.txt
-echo "===== ERROS 268/122 ====="; grep -iE "FATAL|AndroidRuntime|E/flutter|Falha|No Channel" $OUT/logcat-A-268-122.txt | head -30
+inst -r app-131.apk
+abrir; sleep 20; shot A3-131
+canais A3-131
 inst -r app-autotest.apk
 adb logcat -c
-abrir; sleep 25; shot A3-nova-aberta
-canais A3-nova
-adb shell input keyevent KEYCODE_HOME; sleep 2
-adb shell input keyevent KEYCODE_SLEEP
-echo "Tela bloqueada às $(date +%T)"
-sleep 65
-shot A4-teste-1min-tela-bloqueada
-adb shell dumpsys notification --noredact > $OUT/notif-A1.txt
-python3 tool/tap_text.py "funcionou" || true
-sleep 5
-adb shell input keyevent KEYCODE_SLEEP
-sleep 55
-shot A5-dose-tela-bloqueada
-adb shell dumpsys notification --noredact > $OUT/notif-A2.txt
-python3 tool/tap_text.py "tomei" || true
-sleep 5
-shot A6-depois-de-tomei
-abrir; sleep 6; shot A7-app-depois
+abrir; sleep 25; shot A4-nova
+canais A4-nova
+bloqueada A5-teste-tela-bloqueada
 adb logcat -d > $OUT/logcat-A.txt
-echo "===== AUTOTEST A ====="; grep -E "AUTOTEST|Falha" $OUT/logcat-A.txt | head -40
-echo "===== ERROS A ====="; grep -iE "FATAL|AndroidRuntime|E/flutter" $OUT/logcat-A.txt | head -40
-echo "===== NOTIFICACOES A1 ====="; grep -E "pkg=$PKG|android.title=|channel=" $OUT/notif-A1.txt | grep -A0 -E "$PKG|title|dose|avisos" | head -20
-echo "===== NOTIFICACOES A2 ====="; grep -E "pkg=$PKG|android.title=|channel=" $OUT/notif-A2.txt | head -20
+echo "===== MIGRACAO A ====="; grep -E "MIGRACAO122|AUTOTEST" $OUT/logcat-A.txt | head -20
+echo "===== ERROS A ====="; grep -iE "FATAL|AndroidRuntime|E/flutter" $OUT/logcat-A.txt | head -20
+# Abrir de novo não pode repetir a limpeza.
+adb logcat -c; abrir; sleep 15
+adb logcat -d | grep -E "MIGRACAO122" > $OUT/migracao-A-segunda-abertura.txt; echo "===== SEGUNDA ABERTURA A ====="; cat $OUT/migracao-A-segunda-abertura.txt
+canais A6-nova-de-novo
 
-# ---------- B ----------
+# ---------- B: 131 com dados limpos -> nova ----------
 adb uninstall $PKG
-inst app-268.apk
-adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
-abrir; sleep 25
-canais B1-268
+inst app-131.apk; perm
+abrir; sleep 20
+adb shell pm clear $PKG; perm
+abrir; sleep 20; shot B1-131-limpo
+canais B1-131-limpo
 inst -r app-autotest.apk
 adb logcat -c
-abrir; sleep 25; shot B2-nova-aberta
+abrir; sleep 25; shot B2-nova
 canais B2-nova
-adb shell input keyevent KEYCODE_HOME; sleep 2
-adb shell input keyevent KEYCODE_SLEEP
-sleep 65
-shot B3-teste-1min-tela-bloqueada
-adb shell dumpsys notification --noredact > $OUT/notif-B1.txt
-echo "===== NOTIFICACOES B1 ====="; grep -E "pkg=$PKG|android.title=|channel=" $OUT/notif-B1.txt | head -20
+bloqueada B3-teste-tela-bloqueada
 adb logcat -d > $OUT/logcat-B.txt
-echo "===== AUTOTEST B ====="; grep -E "AUTOTEST|Falha" $OUT/logcat-B.txt | head -20
+echo "===== MIGRACAO B ====="; grep -E "MIGRACAO122|AUTOTEST" $OUT/logcat-B.txt | head -20
+echo "===== ERROS B ====="; grep -iE "FATAL|AndroidRuntime|E/flutter" $OUT/logcat-B.txt | head -20
 exit 0

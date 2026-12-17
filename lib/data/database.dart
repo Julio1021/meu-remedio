@@ -137,6 +137,8 @@ class AppDatabase {
   Future<void> setRaw(String key, String value) =>
       db.insert('settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
 
+  Future<void> deleteRaw(String key) => db.delete('settings', where: 'key = ?', whereArgs: [key]);
+
   /// Perfil de demonstração (dados fictícios), se existir. Guardado por id;
   /// versões antigas o reconhecem pelo nome + cor + relação de quando foi
   /// criado, para nunca confundir com um perfil real de mesmo nome.
