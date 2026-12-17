@@ -6,6 +6,7 @@ import '../core/formatters.dart';
 import '../data/database.dart';
 import '../data/models.dart';
 import '../data/phrases.dart';
+import '../data/reflections.dart';
 import '../data/settings.dart';
 import '../domain/schedule_engine.dart';
 import '../services/backup_service.dart';
@@ -24,6 +25,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final notifications = NotificationService.instance;
 
   bool ready = false;
+
+  /// Erro que impediu o app de abrir (ex.: banco de dados inacessível).
+  String? initError;
+
+  void failInit(Object e) {
+    initError = '$e';
+    ready = true;
+    notifyListeners();
+  }
   AppSettings settings = const AppSettings();
   List<Profile> profiles = [];
   Profile? activeProfile;
@@ -64,13 +74,23 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _changesSub = notifications.changes.stream.listen((_) => refresh(reschedule: false));
     _tapSub = notifications.taps.stream.listen(_handleTap);
     await _loadProfiles();
-    await refresh(reschedule: true);
-    final launch = await notifications.launchPayload();
-    if (launch != null) _pendingTap = launch;
+    // Mostra o app (e a tela de alarme, se foi o alarme que o abriu) antes de
+    // reprogramar os lembretes, que pode levar alguns segundos.
+    await refresh(reschedule: false);
+    try {
+      final launch = await notifications.launchPayload();
+      if (launch != null) _pendingTap = launch;
+    } catch (_) {}
     WidgetsBinding.instance.addObserver(this);
-    _ticker = Timer.periodic(const Duration(seconds: 30), (_) => _tick());
+    _startTicker();
     ready = true;
     notifyListeners();
+    unawaited(refresh(reschedule: true));
+  }
+
+  void _startTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(seconds: 30), (_) => _tick());
   }
 
   void _handleTap(DosePayload p) {
@@ -90,7 +110,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      // Em segundo plano não há tela para atualizar.
+      _ticker?.cancel();
+      _ticker = null;
+    }
     if (state == AppLifecycleState.resumed) {
+      if (_ticker == null) _startTicker();
       () async {
         await notifications.refreshTimeZone();
         settings = await db.loadSettings();
@@ -268,6 +294,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return p;
   }
 
+  /// Reflexão do dia para o cartão da comemoração. Só aparece enquanto a
+  /// pessoa não abriu a de hoje, para não repetir o mesmo cartão a cada dose.
+  Future<Reflection?> reflectionToOffer() async {
+    if (!settings.dailyReflection) return null;
+    final now = DateTime.now();
+    if (await db.getRaw('reflectionRead') == '${DailyReflection.dayNumber(now)}') return null;
+    return DailyReflection.forDay(now);
+  }
+
+  /// Guarda que a reflexão de hoje já foi aberta.
+  Future<void> markReflectionRead() => db.setRaw('reflectionRead', '${DailyReflection.dayNumber(DateTime.now())}');
+
   // ------------------------------------------------------------ doses
   Future<ConfirmResult> takeDose(int medId, DateTime scheduledAt, {DateTime? at}) async {
     final (res, alert) = await DoseService.confirmTaken(db, medId, scheduledAt, takenAt: at);
@@ -417,6 +455,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> wipeEverything() async {
     await db.wipeAll();
     await notifications.plugin.cancelAll();
+    if (!testMode) await BackupService.deleteLocalFiles();
     settings = const AppSettings();
     await db.saveSettings(settings);
     await _loadProfiles();

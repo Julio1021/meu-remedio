@@ -14,6 +14,12 @@ Future<void> main() async {
   final state = AppState();
   runApp(ChangeNotifierProvider.value(value: state, child: const MeuRemedioApp()));
   // Inicializa após o primeiro quadro para exibir a tela de abertura.
-  await state.init();
+  try {
+    await state.init();
+  } catch (e, st) {
+    debugPrint('Falha ao abrir o app: $e\n$st');
+    state.failInit(e);
+    return;
+  }
   if (AutoTest.enabled) await AutoTest.run(state);
 }

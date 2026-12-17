@@ -5,12 +5,14 @@ import 'package:provider/provider.dart';
 import '../../core/formatters.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
+import '../../data/reflections.dart';
 import '../../domain/schedule_engine.dart';
 import '../../state/app_state.dart';
 import '../widgets/common.dart';
 import '../widgets/landscape.dart';
 import 'medication_form_screen.dart';
 import 'prn_screen.dart';
+import 'reflection_screen.dart';
 import 'profiles_screen.dart';
 import 'reliability_screen.dart';
 import 'stock_detail_screen.dart';
@@ -24,16 +26,33 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  DateTime _day = dayOnly(DateTime.now());
+  /// Dia escolhido na faixa da semana; nulo = hoje (acompanha a virada do dia).
+  DateTime? _picked;
+
+  // A semana só é lida de novo quando os dados mudam (não a cada minuto).
+  Future<List<DoseView>>? _weekFuture;
+  Object? _weekKey;
+
+  DateTime get _day => _picked ?? dayOnly(DateTime.now());
+
+  Future<List<DoseView>> _week(AppState app, DateTime from, DateTime to) {
+    final key = (from, identityHashCode(app.today), app.meds.length);
+    if (_weekFuture == null || key != _weekKey) {
+      _weekKey = key;
+      _weekFuture = app.dosesBetween(from, to);
+    }
+    return _weekFuture!;
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final today = dayOnly(DateTime.now());
-    if (_day.isBefore(today.subtract(const Duration(days: 30)))) _day = today;
-    final isToday = _day == today;
     final weekFrom = DateTime(today.year, today.month, today.day - 3);
     final weekTo = DateTime(today.year, today.month, today.day + 4);
+    // Um dia escolhido que saiu da faixa (passou a meia-noite) volta para hoje.
+    if (_picked != null && (_picked!.isBefore(weekFrom) || !_picked!.isBefore(weekTo))) _picked = null;
+    final isToday = _day == today;
     final problems = app.reliability?.problems ?? 0;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -45,7 +64,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: RefreshIndicator(
             onRefresh: () => app.refresh(),
             child: FutureBuilder<List<DoseView>>(
-              future: app.dosesBetween(weekFrom, weekTo),
+              future: _week(app, weekFrom, weekTo),
               builder: (context, weekSnap) {
                 final week = weekSnap.data ?? const <DoseView>[];
                 final dayDoses = isToday ? app.today : week.where((d) => dayOnly(d.scheduledAt) == _day).toList();
@@ -62,7 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       todayDoses: app.today,
                       onSelect: (d) {
                         HapticFeedback.selectionClick();
-                        setState(() => _day = d);
+                        setState(() => _picked = d == today ? null : d);
                       },
                     ),
                     Padding(
@@ -83,6 +102,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             const _AllDoneCard(),
                           ],
                           _Shortcuts(),
+                          if (app.settings.dailyReflection) ...[
+                            const SizedBox(height: 12),
+                            const _ReflectionTeaser(),
+                          ],
                         ],
                         if (app.meds.isNotEmpty) ..._timeline(context, dayDoses, isToday),
                       ]),
@@ -662,6 +685,53 @@ class _AllDoneCard extends StatelessWidget {
           ),
         ]),
       );
+}
+
+/// Cartão discreto com a reflexão do dia.
+class _ReflectionTeaser extends StatelessWidget {
+  const _ReflectionTeaser();
+
+  @override
+  Widget build(BuildContext context) {
+    final r = DailyReflection.forDay(DateTime.now());
+    final t = context.tones;
+    return Semantics(
+      button: true,
+      label: 'Reflexão do dia: ${r.title}. Toque para ler.',
+      child: ExcludeSemantics(
+        child: Panel(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          onTap: () {
+            context.read<AppState>().markReflectionRead();
+            ReflectionScreen.open(context);
+          },
+          child: Row(children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: t.primarySoft, borderRadius: BorderRadius.circular(14)),
+              child: Icon(Icons.auto_stories_outlined, color: context.cs.primary, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('REFLEXÃO DO DIA  ·  ${r.theme.toUpperCase()}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontFamily: appFont, fontSize: 10.5, letterSpacing: 1.3, fontWeight: FontWeight.w800, color: context.cs.primary)),
+                const SizedBox(height: 3),
+                Text(r.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontFamily: readingFont, fontSize: 17, height: 1.25, fontWeight: FontWeight.w600, color: context.cs.onSurface)),
+              ]),
+            ),
+            Icon(Icons.chevron_right_rounded, color: t.ink3),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 /// Atalhos que só aparecem quando fazem sentido (uso eventual, estoque).

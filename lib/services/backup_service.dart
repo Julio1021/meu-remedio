@@ -28,6 +28,26 @@ class BackupService {
     ));
   }
 
+  /// Apaga do aparelho as fotos dos remédios e as cópias de backup geradas
+  /// pelo app (usado em "Excluir todos os dados").
+  static Future<void> deleteLocalFiles() async {
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      for (final f in dir.listSync().whereType<File>()) {
+        final name = f.uri.pathSegments.last;
+        final photo = name.startsWith('med_') && name.endsWith('.jpg');
+        final backup = name.startsWith('backup_meu_remedio_') && name.endsWith('.json');
+        if (photo || backup) await f.delete();
+      }
+      final tmp = await getTemporaryDirectory();
+      // Cópias temporárias de fotos, relatórios e backups compartilhados.
+      for (final e in tmp.listSync()) {
+        final name = e.uri.pathSegments.where((x) => x.isNotEmpty).last;
+        if (e is File || name == 'share_plus') await e.delete(recursive: true);
+      }
+    } catch (_) {}
+  }
+
   /// Retorna false se o usuário cancelou a seleção.
   static Future<bool> pickAndRestore(AppDatabase db) async {
     final file = await FilePicker.pickFile(type: FileType.any);
@@ -46,6 +66,7 @@ class DemoData {
 
   static Future<int> create(AppDatabase db) async {
     final pid = await db.insertProfile(const Profile(name: profileName, relation: 'Familiar', color: 0xFF3A6EA5));
+    await db.setRaw('demoProfileId', '$pid');
     final today = DateTime.now();
     final start = dateKey(DateTime(today.year, today.month, today.day - 10));
     final eff = '${start}T00:00';
@@ -142,6 +163,10 @@ class DemoData {
   }
 
   static Future<void> remove(AppDatabase db) async {
-    await db.db.delete('profiles', where: 'name = ?', whereArgs: [profileName]);
+    // Apaga só o perfil de demonstração (por id), nunca um perfil real que
+    // tenha o mesmo nome.
+    final id = await db.demoProfileId();
+    if (id != null) await db.db.delete('profiles', where: 'id = ?', whereArgs: [id]);
+    await db.setRaw('demoProfileId', '');
   }
 }

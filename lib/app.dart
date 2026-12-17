@@ -61,6 +61,7 @@ class RootGate extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     if (!app.ready) return const SplashScreen();
+    if (app.initError != null) return _StartupError(app.initError!);
     if (!app.settings.onboardingDone || app.activeProfile == null) return const OnboardingFlow();
     return const MainShell();
   }
@@ -167,4 +168,29 @@ class _MainShellState extends State<MainShell> {
       ),
     );
   }
+}
+
+/// Mostrada só se o app não conseguir abrir os próprios dados.
+class _StartupError extends StatelessWidget {
+  final String error;
+  const _StartupError(this.error);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.error_outline_rounded, size: 48, color: AppColors.danger),
+              const SizedBox(height: 16),
+              Text('Não consegui abrir os seus dados', style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 8),
+              const Text('Feche o app e abra de novo. Se continuar, reinicie o celular. '
+                  'Seus lembretes já programados continuam valendo.'),
+              const SizedBox(height: 16),
+              Text(error, style: Theme.of(context).textTheme.bodySmall),
+            ]),
+          ),
+        ),
+      );
 }

@@ -137,6 +137,19 @@ class AppDatabase {
   Future<void> setRaw(String key, String value) =>
       db.insert('settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
 
+  /// Perfil de demonstração (dados fictícios), se existir. Guardado por id;
+  /// versões antigas o reconhecem pelo nome + cor + relação de quando foi
+  /// criado, para nunca confundir com um perfil real de mesmo nome.
+  Future<int?> demoProfileId() async {
+    final raw = int.tryParse(await getRaw('demoProfileId') ?? '');
+    final list = await profiles();
+    if (raw != null && list.any((p) => p.id == raw)) return raw;
+    for (final p in list) {
+      if (p.name == 'Demonstração' && p.color == 0xFF3A6EA5 && p.relation == 'Familiar') return p.id;
+    }
+    return null;
+  }
+
   // ---------------------------------------------------------------- profiles
   Future<List<Profile>> profiles() async =>
       (await db.query('profiles', orderBy: 'id')).map(Profile.fromMap).toList();
