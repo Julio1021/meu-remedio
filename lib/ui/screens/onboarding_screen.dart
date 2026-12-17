@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../../services/system_bridge.dart';
 import '../../state/app_state.dart';
 import '../widgets/common.dart';
+import '../widgets/landscape.dart';
 import 'reliability_screen.dart';
 
 /// Primeiro uso: boas-vindas, nome e preparação do aparelho para os alarmes.
@@ -182,20 +183,25 @@ class _OnboardingFlowState extends State<OnboardingFlow> with WidgetsBindingObse
   }
 
   Widget _welcome(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(24, 32, 24, 24), children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Container(
-          width: 96,
-          height: 96,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(gradient: AppColors.heroGradient, borderRadius: BorderRadius.circular(30)),
-          child: const Icon(Icons.medication_rounded, size: 54, color: Colors.white),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(30),
+          child: LivingLandscape(
+            height: 230,
+            groundColor: Theme.of(context).scaffoldBackgroundColor,
+            animate: !context.read<AppState>().settings.reduceMotion,
+            flowers: const [
+              FlowerSpec('a', 0xFFE2553F, FlowerState.bloom),
+              FlowerSpec('b', 0xFF7C5CD6, FlowerState.bloom),
+              FlowerSpec('c', 0xFFE09A00, FlowerState.bloom),
+              FlowerSpec('d', 0xFF3B78E7, FlowerState.bud),
+              FlowerSpec('e', 0xFFD9488B, FlowerState.bud),
+            ],
           ),
         ),
         const SizedBox(height: 28),
         Text('Cada dose,\nno horário certo.', style: context.tt.headlineLarge?.copyWith(fontSize: 34)),
         const SizedBox(height: 12),
-        Text('Um alarme de remédios simples, que funciona sem internet.',
+        Text('Um alarme de remédios simples, que funciona sem internet. A cada dose tomada, uma flor se abre no seu jardim.',
             style: context.tt.bodyLarge?.copyWith(color: context.tones.ink2)),
         const SizedBox(height: 28),
         const _Feature(Icons.alarm_rounded, 'Alarme de verdade', 'Toca mesmo no silencioso e aparece na tela bloqueada.'),

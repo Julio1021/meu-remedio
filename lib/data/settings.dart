@@ -33,6 +33,9 @@ class AppSettings {
   /// Repete o som até a pessoa responder.
   final bool insistent;
 
+  /// Paisagem animada no topo da tela Hoje.
+  final bool landscape;
+
   const AppSettings({
     this.themeMode = ThemeMode.system,
     this.textScale = 1.0,
@@ -55,6 +58,7 @@ class AppSettings {
     this.persistent = true,
     this.fullScreen = true,
     this.insistent = false,
+    this.landscape = true,
   });
 
   AppSettings copyWith({
@@ -79,6 +83,7 @@ class AppSettings {
     bool? persistent,
     bool? fullScreen,
     bool? insistent,
+    bool? landscape,
   }) =>
       AppSettings(
         themeMode: themeMode ?? this.themeMode,
@@ -102,6 +107,7 @@ class AppSettings {
         persistent: persistent ?? this.persistent,
         fullScreen: fullScreen ?? this.fullScreen,
         insistent: insistent ?? this.insistent,
+        landscape: landscape ?? this.landscape,
       );
 
   Map<String, String> toKv() => {
@@ -126,6 +132,7 @@ class AppSettings {
         'persistent': '$persistent',
         'fullScreen': '$fullScreen',
         'insistent': '$insistent',
+        'landscape': '$landscape',
       };
 
   factory AppSettings.fromKv(Map<String, String> kv) {
@@ -154,6 +161,7 @@ class AppSettings {
       persistent: b('persistent', d.persistent),
       fullScreen: b('fullScreen', d.fullScreen),
       insistent: b('insistent', d.insistent),
+      landscape: b('landscape', d.landscape),
     );
   }
 }

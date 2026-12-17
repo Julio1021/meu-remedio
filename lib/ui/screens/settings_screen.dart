@@ -80,6 +80,13 @@ class SettingsScreen extends StatelessWidget {
         ),
         SettingsGroup(children: [
           SwitchTile(
+            icon: Icons.landscape_rounded,
+            title: 'Paisagem no Início',
+            subtitle: 'Céu do horário real, pássaros e o jardim das doses',
+            value: s.landscape,
+            onChanged: (v) => set(s.copyWith(landscape: v)),
+          ),
+          SwitchTile(
             icon: Icons.motion_photos_off_outlined,
             title: 'Reduzir animações',
             value: s.reduceMotion,

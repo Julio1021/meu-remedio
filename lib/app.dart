@@ -144,7 +144,10 @@ class _MainShellState extends State<MainShell> {
     const pages = [HomeScreen(), MedicationsScreen(), HistoryScreen(), ProfileHubScreen()];
     final problems = context.select<AppState, int>((a) => a.reliability?.problems ?? 0);
     return Scaffold(
-      body: IndexedStack(index: _index, children: pages),
+      body: IndexedStack(index: _index, children: [
+        // Só a aba visível anima (poupa bateria).
+        for (var i = 0; i < pages.length; i++) TickerMode(enabled: i == _index, child: pages[i]),
+      ]),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(border: Border(top: BorderSide(color: context.tones.line))),
         child: NavigationBar(

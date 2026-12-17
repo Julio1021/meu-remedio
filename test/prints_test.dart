@@ -30,6 +30,7 @@ import 'package:meu_remedio/ui/screens/prn_screen.dart';
 import 'package:meu_remedio/ui/screens/reports_screen.dart';
 import 'package:meu_remedio/ui/screens/settings_screen.dart';
 import 'package:meu_remedio/ui/screens/stock_detail_screen.dart';
+import 'package:meu_remedio/ui/widgets/landscape.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -145,6 +146,7 @@ void main() {
     sqfliteFfiInit();
     await initializeDateFormatting('pt_BR');
     if (_enabled) await _loadFonts();
+    LandscapeDebug.frozenSeconds = 12;
   });
 
   Future<void> tab(WidgetTester tester, String label) async {
@@ -158,6 +160,22 @@ void main() {
     await tester.pumpWidget(_wrap(app, const MainShell()));
     await _shot(tester, '01-hoje', height: 1700);
   }, skip: !_enabled);
+
+  for (final (name, h, m, dark) in const [
+    ('01a-amanhecer', 5, 40, false),
+    ('01b-manha', 9, 30, false),
+    ('01c-por-do-sol', 18, 50, false),
+    ('01d-noite', 22, 30, true),
+  ]) {
+    testWidgets('paisagem $name', (tester) async {
+      final app = await _makeState(tester);
+      final n = DateTime.now();
+      LandscapeDebug.fixedTime = DateTime(n.year, n.month, n.day, h, m);
+      await tester.pumpWidget(_wrap(app, const MainShell(), mode: dark ? ThemeMode.dark : ThemeMode.light));
+      await _shot(tester, name, height: 900);
+      LandscapeDebug.fixedTime = null;
+    }, skip: !_enabled);
+  }
 
   testWidgets('02 hoje escuro', (tester) async {
     final app = await _makeState(tester);

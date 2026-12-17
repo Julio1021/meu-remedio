@@ -8,6 +8,7 @@ import '../../data/models.dart';
 import '../../domain/schedule_engine.dart';
 import '../../state/app_state.dart';
 import '../widgets/common.dart';
+import '../widgets/landscape.dart';
 import 'medication_form_screen.dart';
 import 'prn_screen.dart';
 import 'profiles_screen.dart';
@@ -38,8 +39,9 @@ class _HomeScreenState extends State<HomeScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: context.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        body: SafeArea(
-          bottom: false,
+        body: MediaQuery.removePadding(
+          context: context,
+          removeBottom: true,
           child: RefreshIndicator(
             onRefresh: () => app.refresh(),
             child: FutureBuilder<List<DoseView>>(
@@ -51,6 +53,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.only(bottom: 32),
                   children: [
                     _Header(problems: problems),
+                    _GardenCaption(),
                     _WeekStrip(
                       from: weekFrom,
                       selected: _day,
@@ -140,62 +143,190 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
+/// Topo da tela Hoje: paisagem viva com o horário real, saudação e o
+/// "jardim do dia" (uma flor por dose de hoje).
 class _Header extends StatelessWidget {
   final int problems;
   const _Header({required this.problems});
 
   @override
   Widget build(BuildContext context) {
-    final app = context.read<AppState>();
+    final app = context.watch<AppState>();
     final p = app.activeProfile!;
-    final now = DateTime.now();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+    final now = LandscapeDebug.fixedTime ?? DateTime.now();
+    final s = app.settings;
+    final top = MediaQuery.paddingOf(context).top;
+    final sky = SkyPalette.at(now);
+    final onSky = s.landscape && sky.darkSky;
+    final ink = onSky ? Colors.white : context.cs.onSurface;
+    final ink2 = onSky ? Colors.white.withValues(alpha: 0.82) : context.tones.ink2;
+    final flowers = [
+      for (final d in app.today)
+        if (d.status != DoseStatus.cancelled)
+          FlowerSpec(
+            d.key,
+            d.med.color,
+            switch (d.status) {
+              DoseStatus.taken => FlowerState.bloom,
+              DoseStatus.missed || DoseStatus.skipped => FlowerState.missed,
+              _ => FlowerState.bud,
+            },
+          ),
+    ];
+    final allDone = app.today.isNotEmpty && app.today.every((d) => d.status == DoseStatus.taken || d.status == DoseStatus.cancelled);
+
+    final content = Padding(
+      padding: EdgeInsets.fromLTRB(16, top + 10, 16, 0),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Material(
-            color: context.cs.surface,
-            shape: StadiumBorder(side: BorderSide(color: context.tones.line)),
+          _GlassChip(
+            onSky: onSky,
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfilesScreen())),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              CircleAvatar(
+                radius: 16,
+                backgroundColor: Color(p.color),
+                child: Text(p.name.characters.first.toUpperCase(),
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14)),
+              ),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 140),
+                child: Text(p.name.split(' ').first,
+                    overflow: TextOverflow.ellipsis, style: context.tt.titleSmall?.copyWith(color: ink)),
+              ),
+              if (app.profiles.length > 1) Icon(Icons.expand_more_rounded, size: 20, color: ink2),
+            ]),
+          ),
+          const Spacer(),
+          _GlassRound(
+            onSky: onSky,
+            icon: problems > 0 ? Icons.gpp_maybe_outlined : Icons.verified_user_outlined,
+            tooltip: 'Garantia dos lembretes',
+            dot: problems > 0,
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReliabilityScreen())),
+          ),
+          const SizedBox(width: 8),
+          _GlassRound(
+            onSky: onSky,
+            icon: Icons.add_rounded,
+            tooltip: 'Adicionar remédio',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MedicationFormScreen())),
+          ),
+        ]),
+        const SizedBox(height: 18),
+        Text(fmtLongDate(now).toUpperCase(), style: context.tt.labelSmall?.copyWith(color: ink2)),
+        const SizedBox(height: 4),
+        Text('${greeting(now)}, ${p.name.split(' ').first}',
+            style: context.tt.headlineLarge?.copyWith(
+              color: ink,
+              shadows: onSky ? const [Shadow(color: Color(0x55000000), blurRadius: 12)] : null,
+            )),
+      ]),
+    );
+
+    if (!s.landscape) return content;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: onSky ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: LivingLandscape(
+        height: top + 292,
+        groundColor: Theme.of(context).scaffoldBackgroundColor,
+        flowers: flowers,
+        celebrate: allDone,
+        animate: !(s.reduceMotion || MediaQuery.disableAnimationsOf(context)),
+        child: content,
+      ),
+    );
+  }
+}
+
+/// Fundo translúcido para botões sobre o céu.
+class _GlassChip extends StatelessWidget {
+  final bool onSky;
+  final VoidCallback onTap;
+  final Widget child;
+  const _GlassChip({required this.onSky, required this.onTap, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: onSky ? Colors.white.withValues(alpha: 0.16) : context.cs.surface.withValues(alpha: 0.88),
+        shape: StadiumBorder(side: BorderSide(color: onSky ? Colors.white.withValues(alpha: 0.25) : context.tones.line)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(padding: const EdgeInsets.fromLTRB(5, 5, 12, 5), child: child),
+        ),
+      );
+}
+
+class _GlassRound extends StatelessWidget {
+  final bool onSky;
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool dot;
+  const _GlassRound({required this.onSky, required this.icon, required this.tooltip, required this.onTap, this.dot = false});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: Semantics(
+          button: true,
+          label: tooltip,
+          child: Material(
+            color: onSky ? Colors.white.withValues(alpha: 0.16) : context.cs.surface.withValues(alpha: 0.88),
+            shape: CircleBorder(side: BorderSide(color: onSky ? Colors.white.withValues(alpha: 0.25) : context.tones.line)),
             child: InkWell(
-              customBorder: const StadiumBorder(),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfilesScreen())),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(5, 5, 12, 5),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  CircleAvatar(
-                    radius: 17,
-                    backgroundColor: Color(p.color),
-                    child: Text(p.name.characters.first.toUpperCase(),
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
-                  ),
-                  const SizedBox(width: 8),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 140),
-                    child: Text(p.name.split(' ').first, overflow: TextOverflow.ellipsis, style: context.tt.titleSmall),
-                  ),
-                  if (app.profiles.length > 1) Icon(Icons.expand_more_rounded, size: 20, color: context.tones.ink2),
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: SizedBox(
+                width: 46,
+                height: 46,
+                child: Stack(alignment: Alignment.center, children: [
+                  Icon(icon, size: 22, color: onSky ? Colors.white : context.cs.onSurface),
+                  if (dot)
+                    Positioned(
+                      top: 11,
+                      right: 11,
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: AppColors.coral,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                      ),
+                    ),
                 ]),
               ),
             ),
           ),
-          const Spacer(),
-          RoundIconButton(
-            icon: problems > 0 ? Icons.gpp_maybe_outlined : Icons.verified_user_outlined,
-            tooltip: 'Garantia dos lembretes',
-            dot: problems > 0,
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReliabilityScreen())),
+        ),
+      );
+}
+
+/// Legenda do jardim: explica que cada flor é uma dose de hoje.
+class _GardenCaption extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final total = app.today.where((d) => d.status != DoseStatus.cancelled).length;
+    if (total == 0 || !app.settings.landscape) return const SizedBox.shrink();
+    final taken = app.today.where((d) => d.status == DoseStatus.taken).length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 2),
+      child: Row(children: [
+        Icon(Icons.local_florist_rounded, size: 16, color: context.cs.primary),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            taken == total
+                ? 'Jardim completo: todas as $total flores de hoje abriram'
+                : 'Jardim de hoje: $taken de $total flores abertas — cada dose tomada abre uma',
+            style: context.tt.bodySmall,
           ),
-          const SizedBox(width: 8),
-          RoundIconButton(
-            icon: Icons.add_rounded,
-            tooltip: 'Adicionar remédio',
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MedicationFormScreen())),
-          ),
-        ]),
-        const SizedBox(height: 18),
-        Text(fmtLongDate(now).toUpperCase(), style: context.tt.labelSmall),
-        const SizedBox(height: 4),
-        Text('${greeting(now)}, ${p.name.split(' ').first}', style: context.tt.headlineLarge),
+        ),
       ]),
     );
   }
