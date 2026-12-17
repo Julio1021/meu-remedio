@@ -5,6 +5,9 @@ import '../domain/schedule_engine.dart';
 /// Família tipográfica do app (Plus Jakarta Sans, embutida em assets/fonts).
 const appFont = 'Jakarta';
 
+/// Serifada dos textos de leitura (Lora, embutida em assets/fonts_serif).
+const readingFont = 'Lora';
+
 /// Paleta "Jade": verde-jade profundo, fundo sálvia quase branco, tinta
 /// escura de alto contraste e cores de estado bem distintas entre si.
 class AppColors {

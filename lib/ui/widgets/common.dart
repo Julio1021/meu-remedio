@@ -486,7 +486,15 @@ Future<void> celebrateDose(
     return;
   }
   final phrase = await app.nextPhrase();
-  await showCelebration(nav, phrase: phrase, headline: headline, detail: detail, onUndo: onUndo, reduceMotion: app.settings.reduceMotion);
+  final reflection = await app.reflectionToOffer();
+  await showCelebration(nav,
+      phrase: phrase,
+      headline: headline,
+      detail: detail,
+      onUndo: onUndo,
+      reduceMotion: app.settings.reduceMotion,
+      reflection: reflection,
+      onReflectionOpened: app.markReflectionRead);
 }
 
 /// Registra a dose como tomada e comemora com uma frase.

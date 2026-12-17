@@ -46,6 +46,18 @@ flutter:
           weight: 700
         - asset: assets/fonts/PlusJakartaSans_800ExtraBold.ttf
           weight: 800
+    # Lora (SIL Open Font License, ver assets/fonts_serif/OFL.txt): textos de leitura.
+    - family: Lora
+      fonts:
+        - asset: assets/fonts_serif/Lora-Regular.ttf
+          weight: 400
+        - asset: assets/fonts_serif/Lora-Italic.ttf
+          weight: 400
+          style: italic
+        - asset: assets/fonts_serif/Lora-Medium.ttf
+          weight: 500
+        - asset: assets/fonts_serif/Lora-SemiBold.ttf
+          weight: 600
 
 # O pacote "image" (usado pelo "pdf") exige uma versão mais nova do "archive".
 dependency_overrides:

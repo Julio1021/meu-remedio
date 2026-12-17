@@ -142,8 +142,11 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
     if (app.settings.phrases) {
       // A frase aparece por cima da tela de alarme; depois volta ao bloqueio.
       final phrase = await app.nextPhrase();
+      final reflection = await app.reflectionToOffer();
       await showCelebration(nav,
           phrase: phrase,
+          reflection: reflection,
+          onReflectionOpened: app.markReflectionRead,
           headline: open.length > 1 ? '${open.length} doses registradas' : 'Dose registrada',
           detail: open.map((d) => d.med.displayName).join(' • '),
           reduceMotion: app.settings.reduceMotion);

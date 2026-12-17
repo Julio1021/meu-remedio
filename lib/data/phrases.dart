@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 // Frases exibidas ao confirmar uma dose. Todas são originais, curtas e
-// acolhedoras; nenhuma faz promessa de saúde nem substitui orientação
-// profissional.
+// acolhedoras; nenhuma faz promessa de saúde, nem sugere comer ou beber algo
+// (há remédios que pedem jejum), nem substitui orientação profissional.
 
 const phraseCategories = <String>[
   'Autocuidado',
@@ -230,7 +230,7 @@ const _qualidadeVida = <String>[
   'Mais disposição para o que você ama começa assim.',
   'Equilíbrio é um hábito, e você está cultivando o seu.',
   'Você está abrindo espaço para viver com mais tranquilidade.',
-  'Que tal um copo de água para acompanhar? Seu corpo gosta.',
+  'Cuidar de si também é escutar com calma o que o corpo diz.',
   'Lembre-se de se alongar hoje. Seu corpo agradece.',
   'Uma caminhada leve, um pouco de sol, um bom descanso: tudo soma.',
   'Viver bem é uma soma de pequenos cuidados.',
@@ -269,7 +269,7 @@ const _qualidadeVida = <String>[
   'Hoje é um bom dia para se sentir bem.',
   'Qualidade de vida começa pela atenção que damos a nós mesmos.',
   'Seu cuidado de hoje abre espaço para um amanhã mais leve.',
-  'Uma xícara de chá, um bom livro, um momento seu. Você merece.',
+  'Um bom livro, uma música calma, um momento seu. Você merece.',
   'Saúde é poder estar presente para quem você ama.',
   'Você está fazendo do bem-estar uma prioridade.',
   'Mais cuidado, mais vida, mais você.',
@@ -283,7 +283,7 @@ const _qualidadeVida = <String>[
   'Cuidar da rotina é cuidar da vida.',
   'Você está fazendo a vida ficar mais leve.',
   'Bom hábito instalado. Bem-estar ativado.',
-  'Lembre-se de comer algo gostoso e nutritivo hoje.',
+  'Reserve hoje um tempinho para algo que faz bem a você.',
   'Qualidade de vida é se tratar bem, todos os dias.',
 ];
 
@@ -430,12 +430,12 @@ const _leveza = <String>[
   'Pronto! Agora é só seguir o dia com leveza.',
   'Missão cumprida. Pode relaxar os ombros.',
   'Que o resto do seu dia seja tão leve quanto este momento.',
-  'Feito! Agora um cafezinho ou um chá cai bem, não acha?',
+  'Feito! Agora é aproveitar o resto do dia sem essa preocupação.',
   'Mais uma florzinha no seu jardim.',
   'Ufa, uma coisa a menos para lembrar. Leveza total.',
   'Você está em dia. Pode desacelerar um pouquinho.',
   'Um passo leve de cada vez.',
-  'Hoje o dia está mais bonito com você cuidado.',
+  'Hoje o dia está mais bonito com você se cuidando.',
   'Dose tomada, mente tranquila.',
   'Respire, sorria, siga.',
   'Simples assim: você se cuidou.',

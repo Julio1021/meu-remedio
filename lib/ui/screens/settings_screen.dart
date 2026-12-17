@@ -94,6 +94,13 @@ class SettingsScreen extends StatelessWidget {
             onChanged: (v) => set(s.copyWith(phrases: v)),
           ),
           SwitchTile(
+            icon: Icons.auto_stories_outlined,
+            title: 'Reflexão do dia',
+            subtitle: 'Um texto curto para ler com calma, novo a cada dia',
+            value: s.dailyReflection,
+            onChanged: (v) => set(s.copyWith(dailyReflection: v)),
+          ),
+          SwitchTile(
             icon: Icons.motion_photos_off_outlined,
             title: 'Reduzir animações',
             value: s.reduceMotion,
@@ -101,6 +108,20 @@ class SettingsScreen extends StatelessWidget {
           ),
         ]),
         SettingsGroup(title: 'Lembretes', children: [
+          SettingsTile(
+            icon: Icons.music_note_rounded,
+            title: 'Som do Meu Remédio',
+            subtitle: s.customSound ? 'Sino de três notas, fácil de reconhecer' : 'Usando o som padrão do aparelho',
+            onTap: () => set(s.copyWith(customSound: !s.customSound), resched: true),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(
+                tooltip: 'Ouvir o som',
+                onPressed: () => app.notifications.previewSound(alarm: s.alarmSound),
+                icon: Icon(Icons.play_circle_outline_rounded, color: context.cs.primary),
+              ),
+              Switch(value: s.customSound, onChanged: (v) => set(s.copyWith(customSound: v), resched: true)),
+            ]),
+          ),
           SettingsTile(
             icon: Icons.verified_user_rounded,
             title: 'Garantia dos lembretes',

@@ -33,6 +33,8 @@ import 'package:meu_remedio/ui/screens/stock_detail_screen.dart';
 import 'package:meu_remedio/ui/widgets/landscape.dart';
 import 'package:meu_remedio/ui/widgets/celebration.dart';
 import 'package:meu_remedio/data/phrases.dart';
+import 'package:meu_remedio/data/reflections.dart';
+import 'package:meu_remedio/ui/screens/reflection_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -46,6 +48,12 @@ Future<void> _loadFonts() async {
     jakarta.addFont(f.readAsBytes().then((b) => ByteData.view(b.buffer)));
   }
   await jakarta.load();
+  // Fonte serifada dos textos de leitura (assets/fonts_serif).
+  final lora = FontLoader('Lora');
+  for (final f in Directory('assets/fonts_serif').listSync().whereType<File>()) {
+    if (f.path.endsWith('.ttf')) lora.addFont(f.readAsBytes().then((b) => ByteData.view(b.buffer)));
+  }
+  await lora.load();
   // Roboto como reserva e os ícones do Material, do próprio SDK.
   final dir = Directory('$_flutterRoot/bin/cache/artifacts/material_fonts');
   if (!dir.existsSync()) return;
@@ -190,6 +198,8 @@ void main() {
           headline: 'Dose registrada',
           detail: 'Losartana 50 mg • 08:04',
           onUndo: () {},
+          reflection: i.isEven ? DailyReflection.forDay(DateTime(2026, 12, 17 + i)) : null,
+          date: DateTime(2026, 12, 17 + i),
           background: i,
           textStyle: i % celebrationTextStyles,
           palette: (i * 3) % 8,
@@ -200,6 +210,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 2800));
       await tester.pump(const Duration(milliseconds: 400));
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('prints/frase-$i.png'));
+    }, skip: !_enabled);
+  }
+
+  for (final (name, dark) in const [('21-reflexao', false), ('21b-reflexao-escuro', true)]) {
+    testWidgets('reflexão $name', (tester) async {
+      final app = await _makeState(tester);
+      final d = DateTime(2026, 12, 17);
+      await tester.pumpWidget(_wrap(
+        app,
+        ReflectionScreen(reflection: DailyReflection.forDay(d), date: d),
+        mode: dark ? ThemeMode.dark : ThemeMode.light,
+      ));
+      await _shot(tester, name, height: 1500);
     }, skip: !_enabled);
   }
 

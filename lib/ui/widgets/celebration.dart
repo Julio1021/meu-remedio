@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../../core/theme.dart';
 import '../../data/phrases.dart';
+import '../../data/reflections.dart';
+import '../screens/reflection_screen.dart';
 
 // ============================================================ paletas
 
@@ -30,7 +32,8 @@ const celebrationTextStyles = 5;
 
 // =============================================================== rota
 
-/// Mostra a comemoração com uma frase animada. Fecha sozinha ou ao tocar.
+/// Mostra a comemoração com a frase animada e, se houver, a reflexão do dia.
+/// Fecha sozinha depois do tempo de leitura, ao tocar fora ou em Continuar.
 Future<void> showCelebration(
   NavigatorState nav, {
   required Phrase phrase,
@@ -38,6 +41,8 @@ Future<void> showCelebration(
   String? detail,
   VoidCallback? onUndo,
   bool reduceMotion = false,
+  Reflection? reflection,
+  VoidCallback? onReflectionOpened,
   int? background,
   int? textStyle,
   int? palette,
@@ -55,6 +60,8 @@ Future<void> showCelebration(
       detail: detail,
       onUndo: onUndo,
       reduceMotion: reduceMotion,
+      reflection: reflection,
+      onReflectionOpened: onReflectionOpened,
       background: background ?? r.nextInt(celebrationBackgrounds),
       textStyle: textStyle ?? r.nextInt(celebrationTextStyles),
       palette: palette ?? r.nextInt(_palettes.length),
@@ -72,9 +79,14 @@ class CelebrationScreen extends StatefulWidget {
   final String? detail;
   final VoidCallback? onUndo;
   final bool reduceMotion;
+  final Reflection? reflection;
+  final VoidCallback? onReflectionOpened;
   final int background;
   final int textStyle;
   final int palette;
+
+  /// Dia mostrado na assinatura da frase (padrão: hoje).
+  final DateTime? date;
 
   const CelebrationScreen({
     super.key,
@@ -83,9 +95,12 @@ class CelebrationScreen extends StatefulWidget {
     this.detail,
     this.onUndo,
     this.reduceMotion = false,
+    this.reflection,
+    this.onReflectionOpened,
     required this.background,
     required this.textStyle,
     required this.palette,
+    this.date,
   });
 
   @override
@@ -105,8 +120,10 @@ class _CelebrationScreenState extends State<CelebrationScreen> with TickerProvid
     final introMs = (900 + words * 110).clamp(1300, 2600);
     _intro = AnimationController(vsync: this, duration: Duration(milliseconds: introMs));
     _loop = AnimationController(vsync: this, duration: const Duration(seconds: 14));
-    // Tempo de leitura: ~4 s + 0,25 s por palavra.
-    _life = AnimationController(vsync: this, duration: Duration(milliseconds: introMs + 4000 + words * 250));
+    // Tempo de leitura: ~4 s + 0,25 s por palavra, e mais 3 s com o cartão
+    // da reflexão (para dar tempo de decidir se quer ler).
+    final extra = widget.reflection == null ? 0 : 3000;
+    _life = AnimationController(vsync: this, duration: Duration(milliseconds: introMs + 4000 + words * 250 + extra));
     if (widget.reduceMotion) {
       _intro.value = 1;
     } else {
@@ -130,120 +147,355 @@ class _CelebrationScreenState extends State<CelebrationScreen> with TickerProvid
     Navigator.of(context).maybePop();
   }
 
+  Future<void> _openReflection() async {
+    final r = widget.reflection;
+    if (r == null) return;
+    _life.stop(); // não fecha enquanto a pessoa lê
+    widget.onReflectionOpened?.call();
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ReflectionScreen(reflection: r, date: widget.date ?? DateTime.now()),
+    ));
+    if (!mounted) return;
+    _close(); // quem leu a reflexão já viu a frase: volta direto para o app
+  }
+
+  Animation<double> _seg(double a, double b) => CurvedAnimation(parent: _intro, curve: Interval(a, b, curve: Curves.easeOut));
+
   @override
   Widget build(BuildContext context) {
     final pal = _palettes[widget.palette % _palettes.length];
     final size = MediaQuery.sizeOf(context);
-    final base = TextStyle(
-      fontFamily: appFont,
+    final compact = size.height < 700;
+    final phraseStyle = TextStyle(
+      fontFamily: readingFont,
       color: Colors.white,
-      fontSize: size.width < 360 ? 25 : 29,
-      height: 1.28,
-      fontWeight: FontWeight.w800,
-      letterSpacing: -0.4,
+      fontSize: size.width < 360 ? 25 : (compact ? 27 : 30),
+      height: 1.3,
+      fontWeight: FontWeight.w500,
+      letterSpacing: -0.2,
     );
+    final date = widget.date ?? DateTime.now();
+    final reflection = widget.reflection;
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        backgroundColor: pal.a,
-        body: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _close,
-          child: Stack(fit: StackFit.expand, children: [
-            RepaintBoundary(
-              child: CustomPaint(painter: _BackgroundPainter(_loop, widget.background, pal, widget.reduceMotion)),
-            ),
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(28, 24, 28, 20),
-                child: Column(children: [
-                  const SizedBox(height: 8),
-                  _CheckBadge(progress: _intro, color: pal.b),
-                  const SizedBox(height: 14),
-                  FadeTransition(
-                    opacity: CurvedAnimation(parent: _intro, curve: const Interval(0.1, 0.4)),
-                    child: Column(children: [
-                      Text(widget.headline,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontFamily: appFont, color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
-                      if (widget.detail != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text(widget.detail!,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                  fontFamily: appFont, color: Colors.white.withValues(alpha: 0.8), fontSize: 14, fontWeight: FontWeight.w600)),
-                        ),
-                    ]),
-                  ),
-                  const Spacer(),
-                  FadeTransition(
-                    opacity: CurvedAnimation(parent: _intro, curve: const Interval(0.15, 0.45)),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-                      ),
-                      child: Text(widget.phrase.category.toUpperCase(),
-                          style: TextStyle(
-                              fontFamily: appFont, color: pal.accent, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.6)),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Semantics(
-                    liveRegion: true,
-                    label: widget.phrase.text,
-                    child: ExcludeSemantics(
-                      child: AnimatedPhrase(
-                        text: widget.phrase.text,
-                        style: base,
-                        mode: widget.textStyle,
-                        intro: _intro,
-                        loop: _loop,
-                        accent: pal.accent,
-                        still: widget.reduceMotion,
-                      ),
-                    ),
-                  ),
-                  const Spacer(flex: 2),
-                  Row(children: [
-                    if (widget.onUndo != null)
-                      TextButton.icon(
-                        style: TextButton.styleFrom(foregroundColor: Colors.white),
-                        onPressed: () {
-                          widget.onUndo!();
-                          _close();
-                        },
-                        icon: const Icon(Icons.undo_rounded, size: 18),
-                        label: const Text('Desfazer', style: TextStyle(fontFamily: appFont, fontWeight: FontWeight.w700)),
-                      ),
-                    const Spacer(),
-                    Text('Toque para continuar',
-                        style: TextStyle(fontFamily: appFont, color: Colors.white.withValues(alpha: 0.75), fontWeight: FontWeight.w600)),
-                  ]),
-                  const SizedBox(height: 8),
-                  AnimatedBuilder(
-                    animation: _life,
-                    builder: (_, __) => ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: 1 - _life.value,
-                        minHeight: 3,
-                        color: Colors.white.withValues(alpha: 0.8),
-                        backgroundColor: Colors.white.withValues(alpha: 0.15),
-                      ),
-                    ),
-                  ),
-                ]),
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
+          backgroundColor: pal.a,
+          body: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _close,
+            child: Stack(fit: StackFit.expand, children: [
+              RepaintBoundary(
+                child: CustomPaint(painter: _BackgroundPainter(_loop, widget.background, pal, widget.reduceMotion)),
               ),
-            ),
-          ]),
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    // ------------------------------------------- recibo
+                    _Receipt(
+                      intro: _intro,
+                      life: _life,
+                      headline: widget.headline,
+                      detail: widget.detail,
+                      checkColor: pal.b,
+                      onClose: _close,
+                    ),
+                    // ------------------------------------------- frase
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, box) => SingleChildScrollView(
+                          physics: const ClampingScrollPhysics(),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: box.maxHeight),
+                            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              const SizedBox(height: 12),
+                              FadeTransition(
+                                opacity: _seg(0.1, 0.4),
+                                child: _Eyebrow(text: widget.phrase.category, color: pal.accent),
+                              ),
+                              SizedBox(height: compact ? 6 : 10),
+                              FadeTransition(
+                                opacity: _seg(0.05, 0.35),
+                                child: ExcludeSemantics(
+                                  child: Text('\u201C',
+                                      style: TextStyle(
+                                        fontFamily: readingFont,
+                                        fontSize: compact ? 64 : 84,
+                                        height: 0.9,
+                                        color: pal.accent.withValues(alpha: 0.9),
+                                        fontWeight: FontWeight.w600,
+                                      )),
+                                ),
+                              ),
+                              Semantics(
+                                liveRegion: true,
+                                label: widget.phrase.text,
+                                child: ExcludeSemantics(
+                                  child: AnimatedPhrase(
+                                    text: widget.phrase.text,
+                                    style: phraseStyle,
+                                    mode: widget.textStyle,
+                                    intro: _intro,
+                                    loop: _loop,
+                                    accent: pal.accent,
+                                    still: widget.reduceMotion,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(height: compact ? 14 : 22),
+                              FadeTransition(
+                                opacity: _seg(0.55, 0.9),
+                                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                  Container(width: 18, height: 1.5, color: pal.accent.withValues(alpha: 0.7)),
+                                  const SizedBox(width: 10),
+                                  Text(_signature(date),
+                                      style: TextStyle(
+                                        fontFamily: appFont,
+                                        fontSize: 12.5,
+                                        letterSpacing: 0.3,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.white.withValues(alpha: 0.72),
+                                      )),
+                                ]),
+                              ),
+                              const SizedBox(height: 12),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ),
+                    // --------------------------------------- reflexão
+                    if (reflection != null) ...[
+                      FadeTransition(
+                        opacity: _seg(0.45, 0.85),
+                        child: SlideTransition(
+                          position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(_seg(0.45, 0.95)),
+                          child: _ReflectionCard(reflection: reflection, accent: pal.accent, onTap: _openReflection),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    // ----------------------------------------- ações
+                    Row(children: [
+                      if (widget.onUndo != null)
+                        _PillButton(
+                          label: 'Desfazer',
+                          icon: Icons.undo_rounded,
+                          onTap: () {
+                            widget.onUndo!();
+                            _close();
+                          },
+                        ),
+                      const Spacer(),
+                      _PillButton(label: 'Continuar', filled: true, ink: pal.a, onTap: _close),
+                    ]),
+                  ]),
+                ),
+              ),
+            ]),
+          ),
         ),
       ),
     );
+  }
+
+  static const _weekdays = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
+  static const _months = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+  static String _signature(DateTime d) => 'Meu Remédio  ·  ${_weekdays[d.weekday - 1]}, ${d.day} de ${_months[d.month - 1]}';
+}
+
+// ========================================================= recibo
+
+/// Linha compacta no topo: selo animado, o que foi registrado e o tempo
+/// restante até a tela fechar sozinha.
+class _Receipt extends StatelessWidget {
+  final Animation<double> intro;
+  final Animation<double> life;
+  final String headline;
+  final String? detail;
+  final Color checkColor;
+  final VoidCallback onClose;
+
+  const _Receipt({
+    required this.intro,
+    required this.life,
+    required this.headline,
+    required this.detail,
+    required this.checkColor,
+    required this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        _CheckBadge(progress: intro, color: checkColor, size: 40),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(headline,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontFamily: appFont, color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+            if (detail != null)
+              Text(detail!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontFamily: appFont, color: Colors.white.withValues(alpha: 0.78), fontSize: 13, fontWeight: FontWeight.w600)),
+          ]),
+        ),
+        IconButton(
+          tooltip: 'Fechar',
+          onPressed: onClose,
+          icon: Icon(Icons.close_rounded, color: Colors.white.withValues(alpha: 0.85)),
+        ),
+      ]),
+      const SizedBox(height: 10),
+      AnimatedBuilder(
+        animation: life,
+        builder: (_, __) => ClipRRect(
+          borderRadius: BorderRadius.circular(2),
+          child: LinearProgressIndicator(
+            value: 1 - life.value,
+            minHeight: 2,
+            color: Colors.white.withValues(alpha: 0.7),
+            backgroundColor: Colors.white.withValues(alpha: 0.14),
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// Rótulo da categoria entre dois fios.
+class _Eyebrow extends StatelessWidget {
+  final String text;
+  final Color color;
+  const _Eyebrow({required this.text, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final line = Container(width: 26, height: 1, color: color.withValues(alpha: 0.55));
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      line,
+      const SizedBox(width: 10),
+      Text(text.toUpperCase(),
+          style: TextStyle(fontFamily: appFont, color: color, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 2.4)),
+      const SizedBox(width: 10),
+      line,
+    ]);
+  }
+}
+
+/// Cartão translúcido com a reflexão do dia.
+class _ReflectionCard extends StatelessWidget {
+  final Reflection reflection;
+  final Color accent;
+  final VoidCallback onTap;
+  const _ReflectionCard({required this.reflection, required this.accent, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Reflexão do dia: ${reflection.title}. Toque para ler.',
+      child: ExcludeSemantics(
+        child: Material(
+          color: Colors.white.withValues(alpha: 0.11),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Icon(Icons.auto_stories_outlined, size: 15, color: accent),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text('REFLEXÃO DO DIA  ·  ${reflection.theme.toUpperCase()}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontFamily: appFont, color: accent, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+                      ),
+                    ]),
+                    const SizedBox(height: 6),
+                    Text(reflection.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontFamily: readingFont, color: Colors.white, fontSize: 19, height: 1.25, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    Text(reflection.lead,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontFamily: appFont, color: Colors.white.withValues(alpha: 0.78), fontSize: 13, height: 1.4, fontWeight: FontWeight.w500)),
+                  ]),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), shape: BoxShape.circle),
+                  child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Botão em pílula da comemoração (vazado ou cheio).
+class _PillButton extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final bool filled;
+  final Color? ink;
+  final VoidCallback onTap;
+  const _PillButton({required this.label, required this.onTap, this.icon, this.filled = false, this.ink});
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = filled ? (ink ?? Colors.black) : Colors.white;
+    final child = Row(mainAxisSize: MainAxisSize.min, children: [
+      if (icon != null) ...[Icon(icon, size: 18, color: fg), const SizedBox(width: 6)],
+      Text(label, style: TextStyle(fontFamily: appFont, color: fg, fontSize: 15, fontWeight: FontWeight.w800)),
+    ]);
+    final shape = const StadiumBorder();
+    return filled
+        ? FilledButton(
+            onPressed: onTap,
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: fg,
+              minimumSize: const Size(0, 50),
+              padding: const EdgeInsets.symmetric(horizontal: 26),
+              shape: shape,
+            ),
+            child: child,
+          )
+        : OutlinedButton(
+            onPressed: onTap,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: fg,
+              minimumSize: const Size(0, 50),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.4)),
+              shape: shape,
+            ),
+            child: child,
+          );
   }
 }
 
@@ -252,7 +504,8 @@ class _CelebrationScreenState extends State<CelebrationScreen> with TickerProvid
 class _CheckBadge extends StatelessWidget {
   final Animation<double> progress;
   final Color color;
-  const _CheckBadge({required this.progress, required this.color});
+  final double size;
+  const _CheckBadge({required this.progress, required this.color, this.size = 78});
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -264,12 +517,12 @@ class _CheckBadge extends StatelessWidget {
           return Transform.scale(
             scale: 0.4 + 0.6 * pop,
             child: Container(
-              width: 78,
-              height: 78,
+              width: size,
+              height: size,
               decoration: BoxDecoration(
                 color: Colors.white,
                 shape: BoxShape.circle,
-                boxShadow: [BoxShadow(color: Colors.white.withValues(alpha: 0.35 * pop), blurRadius: 30, spreadRadius: 4)],
+                boxShadow: [BoxShadow(color: Colors.white.withValues(alpha: 0.3 * pop), blurRadius: size * 0.35, spreadRadius: size * 0.04)],
               ),
               child: CustomPaint(painter: _CheckPainter(draw, color)),
             ),
@@ -295,7 +548,7 @@ class _CheckPainter extends CustomPainter {
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 7
+        ..strokeWidth = s.width * 0.09
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
@@ -362,7 +615,7 @@ class AnimatedPhrase extends StatelessWidget {
             shaderCallback: (r) => LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Colors.white, accent, Colors.white],
+              colors: [Colors.white, Color.lerp(Colors.white, accent, 0.65)!, Colors.white],
               stops: [
                 (shine - 0.18).clamp(0.0, 1.0),
                 shine.clamp(0.0, 1.0),
@@ -548,14 +801,14 @@ class _BackgroundPainter extends CustomPainter {
       final y = (1.1 - ((t * speed + v[1]) % 1.0) * 1.3) * s.height;
       final x = v[0] * s.width + math.sin(t * 2 * math.pi * 2 + v[3] * 6) * 14;
       final r = 6 + v[4] * 26;
-      c.drawCircle(Offset(x, y), r, Paint()..color = Colors.white.withValues(alpha: 0.05 + v[3] * 0.1));
+      c.drawCircle(Offset(x, y), r, Paint()..color = Colors.white.withValues(alpha: 0.03 + v[3] * 0.06));
       c.drawCircle(
         Offset(x, y),
         r,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.2
-          ..color = Colors.white.withValues(alpha: 0.12 + v[4] * 0.12),
+          ..color = Colors.white.withValues(alpha: 0.08 + v[4] * 0.08),
       );
     }
   }
