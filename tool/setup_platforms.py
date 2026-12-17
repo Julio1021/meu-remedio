@@ -5,6 +5,7 @@ Uso (na raiz do projeto):
     flutter create --org br.com.meuremedio --platforms=android,ios .
     python3 tool/setup_platforms.py
 """
+import os
 import pathlib
 import re
 import shutil
@@ -12,6 +13,12 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLAT = ROOT / "platform"
+
+# Chave de assinatura fixa (vem dos Secrets do GitHub, nunca do repositório):
+# todas as versões saem com a mesma assinatura e instalam por cima.
+STORE = os.environ.get("MR_KEYSTORE_PATH", "")
+STORE_PASS = os.environ.get("MR_KEYSTORE_PASSWORD", "")
+ALIAS = "meuremedio"
 
 
 def done(msg):
@@ -33,12 +40,41 @@ def android():
     raw.mkdir(parents=True, exist_ok=True)
     shutil.copy(PLAT / "android" / "res" / "raw" / "keep.xml", raw / "keep.xml")
     shutil.copy(PLAT / "android" / "proguard-rules.pro", app / "proguard-rules.pro")
+    kt = main / "kotlin" / "br" / "com" / "meuremedio" / "meu_remedio"
+    kt.mkdir(parents=True, exist_ok=True)
+    for old in (main / "kotlin").rglob("MainActivity.kt"):
+        old.unlink()
+    for old in (main / "java").rglob("MainActivity.java") if (main / "java").exists() else []:
+        old.unlink()
+    shutil.copy(PLAT / "android" / "kotlin" / "MainActivity.kt", kt / "MainActivity.kt")
+    done("MainActivity.kt (bateria, tela cheia, tela bloqueada)")
     done("keep.xml e proguard-rules.pro (recursos e classes das notificações no modo release)")
 
     kts = app / "build.gradle.kts"
     groovy = app / "build.gradle"
+    signing = bool(STORE and STORE_PASS and pathlib.Path(STORE).exists())
+    if not signing:
+        print("  ! Chave de assinatura não configurada: APK com assinatura temporária.")
     if kts.exists():
         s = kts.read_text()
+        if signing and 'create("meuremedio")' not in s:
+            block = (
+                "    signingConfigs {\n"
+                '        create("meuremedio") {\n'
+                f'            storeFile = file("{STORE}")\n'
+                f'            storePassword = "{STORE_PASS}"\n'
+                f'            keyAlias = "{ALIAS}"\n'
+                f'            keyPassword = "{STORE_PASS}"\n'
+                "        }\n"
+                "    }\n\n"
+                "    buildTypes {"
+            )
+            s = s.replace("    buildTypes {", block, 1)
+            s = s.replace('signingConfig = signingConfigs.getByName("debug")',
+                          'signingConfig = signingConfigs.getByName("meuremedio")')
+            if 'getByName("meuremedio")' not in s:
+                sys.exit("Não consegui configurar a assinatura no build.gradle.kts")
+            done("assinatura fixa")
         if "isCoreLibraryDesugaringEnabled" not in s:
             s = re.sub(r"compileOptions\s*\{", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", s, count=1)
         if "desugar_jdk_libs" not in s:

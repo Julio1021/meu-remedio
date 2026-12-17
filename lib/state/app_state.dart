@@ -10,6 +10,7 @@ import '../domain/schedule_engine.dart';
 import '../services/backup_service.dart';
 import '../services/dose_service.dart';
 import '../services/notification_service.dart';
+import '../services/reliability.dart';
 
 /// Estado global do app. Mantém o perfil ativo, seus medicamentos e as doses
 /// de hoje; todas as ações gravam no SQLite e reagendam as notificações.
@@ -29,6 +30,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Map<int, List<Schedule>> schedules = {};
   List<DoseView> today = [];
   PermissionState? permissions;
+  ReliabilityReport? reliability;
 
   /// Chamado quando o usuário toca numa notificação de dose.
   void Function(DosePayload p)? onDoseTap;
@@ -177,6 +179,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       try {
         await notifications.rescheduleAll();
         permissions = await notifications.permissionState();
+        reliability = await ReliabilityReport.check(notifications, settings);
         notifyListeners();
       } catch (e, st) {
         notifications.lastError = 'Falha ao programar lembretes: $e';
@@ -257,27 +260,32 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   // ------------------------------------------------------------ doses
   Future<ConfirmResult> takeDose(int medId, DateTime scheduledAt, {DateTime? at}) async {
     final (res, alert) = await DoseService.confirmTaken(db, medId, scheduledAt, takenAt: at);
-    await notifications.cancelDose(medId, scheduledAt);
-    if (alert != null) await notifications.showStockAlert(alert, settings);
-    await refresh(reschedule: true);
+    if (!testMode) await notifications.cancelDose(medId, scheduledAt);
+    if (alert != null && !testMode) await notifications.showStockAlert(alert, settings);
+    await refresh(reschedule: false);
     return res;
   }
 
   Future<void> skipDose(int medId, DateTime scheduledAt) async {
     await DoseService.markSkipped(db, medId, scheduledAt);
-    await notifications.cancelDose(medId, scheduledAt);
-    await refresh(reschedule: true);
+    if (!testMode) await notifications.cancelDose(medId, scheduledAt);
+    await refresh(reschedule: false);
   }
 
   Future<void> cancelDose(int medId, DateTime scheduledAt) async {
     await DoseService.markCancelled(db, medId, scheduledAt);
-    await notifications.cancelDose(medId, scheduledAt);
-    await refresh(reschedule: true);
+    if (!testMode) await notifications.cancelDose(medId, scheduledAt);
+    await refresh(reschedule: false);
   }
 
   Future<DateTime> snoozeDose(int medId, DateTime scheduledAt, int minutes) async {
     final until = await DoseService.snooze(db, medId, scheduledAt, minutes);
-    await refresh(reschedule: true);
+    if (!testMode) {
+      await notifications.cancelDose(medId, scheduledAt);
+      final med = await db.medication(medId);
+      if (med != null) await notifications.scheduleSnooze(med, scheduledAt, until, settings);
+    }
+    await refresh(reschedule: false);
     return until;
   }
 
@@ -288,7 +296,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<(ConfirmResult, StockAlert?)> logPrn(int medId, DateTime at) async {
     final r = await DoseService.logPrnUse(db, medId, at);
-    if (r.$2 != null) await notifications.showStockAlert(r.$2!, settings);
+    if (r.$2 != null && !testMode) await notifications.showStockAlert(r.$2!, settings);
     await refresh(reschedule: false);
     return r;
   }
@@ -355,9 +363,20 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (reschedule) await refresh(reschedule: true);
   }
 
+  Future<ReliabilityReport?> checkReliability() async {
+    if (testMode) return reliability;
+    try {
+      permissions = await notifications.permissionState();
+      reliability = await ReliabilityReport.check(notifications, settings);
+      notifyListeners();
+    } catch (_) {}
+    return reliability;
+  }
+
   Future<void> requestPermissions() async {
     await notifications.requestPermissions();
     permissions = await notifications.permissionState();
+    reliability = await ReliabilityReport.check(notifications, settings);
     await notifications.rescheduleAll();
     notifyListeners();
   }

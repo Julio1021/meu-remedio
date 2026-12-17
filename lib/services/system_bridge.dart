@@ -1,0 +1,48 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+
+/// Acesso a ajustes do Android que o plugin de notificações não cobre:
+/// otimização de bateria, tela cheia sobre a tela bloqueada e atalhos para
+/// as telas de configuração do sistema. Fora do Android tudo responde "ok".
+class SystemBridge {
+  static const _ch = MethodChannel('meu_remedio/sistema');
+
+  static Future<T?> _call<T>(String method, [Object? args]) async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _ch.invokeMethod<T>(method, args);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Se o app está fora da otimização de bateria (pode rodar sem restrição).
+  static Future<bool> isIgnoringBatteryOptimizations() async =>
+      await _call<bool>('isIgnoringBatteryOptimizations') ?? true;
+
+  static Future<void> requestIgnoreBatteryOptimizations() => _call<bool>('requestIgnoreBatteryOptimizations');
+
+  /// Android 14+: permissão para abrir o alarme em tela cheia.
+  static Future<bool> canUseFullScreenIntent() async => await _call<bool>('canUseFullScreenIntent') ?? true;
+
+  static Future<void> openFullScreenIntentSettings() => _call<bool>('openFullScreenIntentSettings');
+
+  static Future<void> openNotificationSettings() => _call<bool>('openNotificationSettings');
+
+  static Future<void> openAppDetails() => _call<bool>('openAppDetails');
+
+  static Future<bool> isPowerSaveMode() async => await _call<bool>('isPowerSaveMode') ?? false;
+
+  static Future<String> manufacturer() async => await _call<String>('manufacturer') ?? '';
+
+  /// Se a tela está bloqueada agora.
+  static Future<bool> isKeyguardLocked() async => await _call<bool>('isKeyguardLocked') ?? false;
+
+  /// Deixa (ou não) o app aparecer por cima da tela bloqueada — usado só
+  /// enquanto a tela de alarme da dose está aberta.
+  static Future<void> setShowOverLockScreen(bool on) => _call<bool>('setShowOverLockScreen', on);
+
+  /// Manda o app para o fundo (volta à tela bloqueada após responder).
+  static Future<void> moveToBack() => _call<bool>('moveToBack');
+}

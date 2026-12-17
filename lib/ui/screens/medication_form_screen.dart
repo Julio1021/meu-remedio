@@ -15,7 +15,8 @@ import '../widgets/common.dart';
 /// Cadastro e edição de medicamento, dividido em etapas curtas.
 class MedicationFormScreen extends StatefulWidget {
   final Medication? editing;
-  const MedicationFormScreen({super.key, this.editing});
+  final int initialStep;
+  const MedicationFormScreen({super.key, this.editing, this.initialStep = 0});
 
   @override
   State<MedicationFormScreen> createState() => _MedicationFormScreenState();
@@ -24,7 +25,7 @@ class MedicationFormScreen extends StatefulWidget {
 enum _Preset { once, twice, thrice, four, interval, custom }
 
 class _MedicationFormScreenState extends State<MedicationFormScreen> {
-  int _step = 0;
+  late int _step = widget.initialStep;
   bool _saving = false;
 
   // Etapa 1
@@ -269,6 +270,12 @@ class _MedicationFormScreenState extends State<MedicationFormScreen> {
   @override
   Widget build(BuildContext context) {
     const titles = ['Remédio', 'Horários', 'Estoque', 'Detalhes'];
+    final headlines = [
+      _isEdit ? 'Dados do remédio' : 'Qual é o remédio?',
+      _prn ? 'Limites de uso' : 'Quando tomar?',
+      'Controle de estoque',
+      'Últimos detalhes',
+    ];
     final cs = Theme.of(context).colorScheme;
     return PopScope(
       canPop: _step == 0,
@@ -277,45 +284,44 @@ class _MedicationFormScreenState extends State<MedicationFormScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(_isEdit ? 'Editar medicamento' : 'Novo medicamento'),
+          title: Text(_isEdit ? 'Editar remédio' : 'Novo remédio'),
           leading: IconButton(icon: const Icon(Icons.close_rounded), tooltip: 'Fechar', onPressed: () => Navigator.pop(context)),
         ),
         body: Column(children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(children: [
-              for (var i = 0; i < 4; i++)
-                Expanded(
-                  child: InkWell(
-                    onTap: () {
-                      if (i < _step || _validateStep(_step) == null) setState(() => _step = i);
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Column(children: [
-                        Container(
-                          height: 4,
-                          margin: const EdgeInsets.symmetric(horizontal: 3),
-                          decoration: BoxDecoration(
-                            color: i <= _step ? cs.primary : cs.outlineVariant,
-                            borderRadius: BorderRadius.circular(4),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                for (var i = 0; i < 4; i++)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: 'Etapa ${i + 1}: ${titles[i]}',
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          if (i < _step || _validateStep(_step) == null) setState(() => _step = i);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 250),
+                            height: 6,
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            decoration: BoxDecoration(
+                              color: i <= _step ? cs.primary : context.tones.line,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(titles[i],
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: i == _step ? FontWeight.w700 : FontWeight.w500,
-                              color: i == _step ? cs.primary : cs.onSurfaceVariant,
-                            )),
-                        ),
-                      ]),
+                      ),
                     ),
                   ),
-                ),
+              ]),
+              const SizedBox(height: 6),
+              Text('ETAPA ${_step + 1} DE 4 • ${titles[_step].toUpperCase()}', style: context.tt.labelSmall),
+              const SizedBox(height: 4),
+              Text(headlines[_step], style: context.tt.headlineSmall),
             ]),
           ),
           Expanded(
@@ -441,7 +447,7 @@ class _MedicationFormScreenState extends State<MedicationFormScreen> {
           for (final f in medForms)
             ChoiceChip(
               label: Text(f),
-              avatar: Icon(iconForForm(f), size: 18),
+              avatar: Icon(iconForForm(f), size: 18, color: _form == f ? Colors.white : context.cs.primary),
               selected: _form == f,
               onSelected: (_) => setState(() {
                 _form = f;

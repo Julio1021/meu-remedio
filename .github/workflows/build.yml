@@ -28,7 +28,21 @@ jobs:
       - name: Versão do Flutter
         run: flutter --version
 
+      - name: Chave de assinatura (Secrets)
+        env:
+          KS: ${{ secrets.MR_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/meuremedio.jks"
+            echo "MR_KEYSTORE_PATH=$RUNNER_TEMP/meuremedio.jks" >> "$GITHUB_ENV"
+            echo "Chave encontrada."
+          else
+            echo "::warning::Secret MR_KEYSTORE_B64 não configurado: APK com assinatura temporária."
+          fi
+
       - name: Gerar pastas nativas e configurar
+        env:
+          MR_KEYSTORE_PASSWORD: ${{ secrets.MR_KEYSTORE_PASSWORD }}
         run: |
           flutter create --org br.com.meuremedio --project-name meu_remedio --platforms=android .
           python3 tool/setup_platforms.py

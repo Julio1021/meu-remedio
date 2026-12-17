@@ -30,7 +30,7 @@ class AutoTest {
       log('remedio criado para ${hm(t.hour, t.minute)}');
       await app.notifications.showTest();
       log('showTest ok');
-      final at = await app.notifications.scheduleTest(minutes: 1);
+      final at = await app.notifications.scheduleTest(app.settings, minutes: 1);
       log('scheduleTest para ${fmtTime(at)}');
       await app.notifications.rescheduleAll();
       final pend = await app.notifications.pending();

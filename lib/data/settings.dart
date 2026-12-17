@@ -21,6 +21,18 @@ class AppSettings {
   final int? activeProfileId;
   final bool demoData;
 
+  /// Toca o lembrete pelo canal de ALARME (soa mesmo no modo silencioso).
+  final bool alarmSound;
+
+  /// Notificação fixa: só sai com TOMEI / ADIAR (não some ao deslizar).
+  final bool persistent;
+
+  /// Abre a tela de alarme por cima da tela bloqueada.
+  final bool fullScreen;
+
+  /// Repete o som até a pessoa responder.
+  final bool insistent;
+
   const AppSettings({
     this.themeMode = ThemeMode.system,
     this.textScale = 1.0,
@@ -39,6 +51,10 @@ class AppSettings {
     this.onboardingDone = false,
     this.activeProfileId,
     this.demoData = false,
+    this.alarmSound = true,
+    this.persistent = true,
+    this.fullScreen = true,
+    this.insistent = false,
   });
 
   AppSettings copyWith({
@@ -59,6 +75,10 @@ class AppSettings {
     bool? onboardingDone,
     int? activeProfileId,
     bool? demoData,
+    bool? alarmSound,
+    bool? persistent,
+    bool? fullScreen,
+    bool? insistent,
   }) =>
       AppSettings(
         themeMode: themeMode ?? this.themeMode,
@@ -78,6 +98,10 @@ class AppSettings {
         onboardingDone: onboardingDone ?? this.onboardingDone,
         activeProfileId: activeProfileId ?? this.activeProfileId,
         demoData: demoData ?? this.demoData,
+        alarmSound: alarmSound ?? this.alarmSound,
+        persistent: persistent ?? this.persistent,
+        fullScreen: fullScreen ?? this.fullScreen,
+        insistent: insistent ?? this.insistent,
       );
 
   Map<String, String> toKv() => {
@@ -98,6 +122,10 @@ class AppSettings {
         'onboardingDone': '$onboardingDone',
         'activeProfileId': activeProfileId?.toString() ?? '',
         'demoData': '$demoData',
+        'alarmSound': '$alarmSound',
+        'persistent': '$persistent',
+        'fullScreen': '$fullScreen',
+        'insistent': '$insistent',
       };
 
   factory AppSettings.fromKv(Map<String, String> kv) {
@@ -122,6 +150,10 @@ class AppSettings {
       onboardingDone: b('onboardingDone', d.onboardingDone),
       activeProfileId: int.tryParse(kv['activeProfileId'] ?? ''),
       demoData: b('demoData', d.demoData),
+      alarmSound: b('alarmSound', d.alarmSound),
+      persistent: b('persistent', d.persistent),
+      fullScreen: b('fullScreen', d.fullScreen),
+      insistent: b('insistent', d.insistent),
     );
   }
 }

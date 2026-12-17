@@ -17,10 +17,14 @@ import 'package:meu_remedio/data/models.dart';
 import 'package:meu_remedio/data/settings.dart';
 import 'package:meu_remedio/services/backup_service.dart';
 import 'package:meu_remedio/services/dose_service.dart';
+import 'package:meu_remedio/services/notification_service.dart';
+import 'package:meu_remedio/services/reliability.dart';
 import 'package:meu_remedio/state/app_state.dart';
 import 'package:meu_remedio/ui/screens/medication_detail_screen.dart';
 import 'package:meu_remedio/ui/screens/medication_form_screen.dart';
-import 'package:meu_remedio/ui/screens/notification_center_screen.dart';
+import 'package:meu_remedio/ui/screens/alarm_screen.dart';
+import 'package:meu_remedio/ui/screens/profile_hub_screen.dart';
+import 'package:meu_remedio/ui/screens/reliability_screen.dart';
 import 'package:meu_remedio/ui/screens/onboarding_screen.dart';
 import 'package:meu_remedio/ui/screens/prn_screen.dart';
 import 'package:meu_remedio/ui/screens/reports_screen.dart';
@@ -33,6 +37,13 @@ const _enabled = bool.fromEnvironment('PRINTS');
 const _flutterRoot = String.fromEnvironment('FLUTTER_ROOT');
 
 Future<void> _loadFonts() async {
+  // Fonte do app (embutida em assets/fonts).
+  final jakarta = FontLoader(appFont);
+  for (final f in Directory('assets/fonts').listSync().whereType<File>()) {
+    jakarta.addFont(f.readAsBytes().then((b) => ByteData.view(b.buffer)));
+  }
+  await jakarta.load();
+  // Roboto como reserva e os ícones do Material, do próprio SDK.
   final dir = Directory('$_flutterRoot/bin/cache/artifacts/material_fonts');
   if (!dir.existsSync()) return;
   final roboto = FontLoader('Roboto');
@@ -46,6 +57,19 @@ Future<void> _loadFonts() async {
   await roboto.load();
   await icons.load();
 }
+
+ReliabilityReport _report({bool ok = true}) => ReliabilityReport(
+      notifications: true,
+      exactAlarms: true,
+      batteryUnrestricted: ok,
+      fullScreenAllowed: ok,
+      fullScreenWanted: true,
+      powerSave: false,
+      manufacturer: 'motorola',
+      scheduled: 46,
+      nextReminder: DateTime.now().add(const Duration(minutes: 95)),
+      lastError: null,
+    );
 
 var _dbCounter = 0;
 
@@ -64,8 +88,8 @@ Future<AppState> _makeState(WidgetTester tester) async {
     );
     final adb = AppDatabase.forTesting(db);
     final profileId = await DemoData.create(adb);
-    await adb.updateProfile(const Profile(name: 'Júlio César', relation: 'Eu', color: 0xFF0A5C5C).copyWith(id: profileId));
-    await adb.insertProfile(const Profile(name: 'Mãe', relation: 'Mãe', color: 0xFFD24A86));
+    await adb.updateProfile(const Profile(name: 'Júlio César', relation: 'Eu', color: 0xFF0E7C66).copyWith(id: profileId));
+    await adb.insertProfile(const Profile(name: 'Mãe', relation: 'Mãe', color: 0xFFD9488B));
     await adb.saveSettings(AppSettings(onboardingDone: true, activeProfileId: profileId));
     // Primeira dose de hoje registrada, para mostrar situações diferentes.
     final meds = await adb.medications(profileId);
@@ -128,109 +152,112 @@ void main() {
     await _settle(tester);
   }
 
-  testWidgets('01 início', (tester) async {
+  testWidgets('01 hoje', (tester) async {
     final app = await _makeState(tester);
+    app.reliability = _report();
     await tester.pumpWidget(_wrap(app, const MainShell()));
-    await _shot(tester, '01-inicio', height: 1500);
+    await _shot(tester, '01-hoje', height: 1700);
   }, skip: !_enabled);
 
-  testWidgets('02 início escuro', (tester) async {
+  testWidgets('02 hoje escuro', (tester) async {
     final app = await _makeState(tester);
+    app.reliability = _report(ok: false);
     await tester.pumpWidget(_wrap(app, const MainShell(), mode: ThemeMode.dark));
-    await _shot(tester, '02-inicio-escuro', height: 1500);
+    await _shot(tester, '02-hoje-escuro-alerta', height: 1700);
   }, skip: !_enabled);
 
-  testWidgets('03 início fonte grande', (tester) async {
+  testWidgets('03 hoje fonte grande', (tester) async {
     final app = await _makeState(tester);
     await tester.pumpWidget(_wrap(app, const MainShell(), textScale: 1.3));
-    await _shot(tester, '03-inicio-fonte-130', height: 1700);
+    await _shot(tester, '03-hoje-fonte-130', height: 1900);
   }, skip: !_enabled);
 
-  testWidgets('04 remédios', (tester) async {
+  testWidgets('04 alarme', (tester) async {
+    final app = await _makeState(tester);
+    final los = app.meds.firstWhere((m) => m.name == 'Losartana');
+    final now = DateTime.now();
+    final t = DateTime(now.year, now.month, now.day, 20);
+    await tester.pumpWidget(_wrap(app, DoseAlarmScreen(payload: DosePayload(los.id!, t))));
+    await _shot(tester, '04-alarme');
+  }, skip: !_enabled);
+
+  testWidgets('05 remédios', (tester) async {
     final app = await _makeState(tester);
     await tester.pumpWidget(_wrap(app, const MainShell()));
     await _settle(tester);
     await tab(tester, 'Remédios');
-    await _shot(tester, '04-remedios');
+    await _shot(tester, '05-remedios');
   }, skip: !_enabled);
 
-  testWidgets('05 agenda', (tester) async {
+  testWidgets('06 detalhes', (tester) async {
     final app = await _makeState(tester);
-    await tester.pumpWidget(_wrap(app, const MainShell()));
-    await _settle(tester);
-    await tab(tester, 'Agenda');
-    await _shot(tester, '05-agenda');
+    final m = app.meds.firstWhere((m) => m.name == 'Losartana');
+    await tester.pumpWidget(_wrap(app, MedicationDetailScreen(medId: m.id!)));
+    await _shot(tester, '06-detalhes', height: 1800);
   }, skip: !_enabled);
 
-  testWidgets('06 histórico', (tester) async {
+  testWidgets('07 cadastro', (tester) async {
+    final app = await _makeState(tester);
+    await tester.pumpWidget(_wrap(app, const MedicationFormScreen()));
+    await _shot(tester, '07-cadastro-1', height: 1400);
+    await tester.enterText(find.byType(TextField).first, 'Metformina');
+    await tester.tap(find.text('Continuar'));
+    await _shot(tester, '08-cadastro-2-horarios', height: 1500);
+    await tester.tap(find.text('Continuar'));
+    await _shot(tester, '09-cadastro-3-estoque');
+    await tester.tap(find.text('Continuar'));
+    await _shot(tester, '10-cadastro-4-detalhes', height: 1300);
+  }, skip: !_enabled);
+
+  testWidgets('11 histórico', (tester) async {
     final app = await _makeState(tester);
     await tester.pumpWidget(_wrap(app, const MainShell()));
     await _settle(tester);
     await tab(tester, 'Histórico');
-    await _shot(tester, '06-historico-calendario', height: 1300);
+    await _shot(tester, '11-historico-calendario', height: 1500);
     await tester.tap(find.text('Registros'));
-    await _shot(tester, '07-historico-registros');
+    await _shot(tester, '12-historico-registros');
   }, skip: !_enabled);
 
-  testWidgets('08 perfil', (tester) async {
-    final app = await _makeState(tester);
-    await tester.pumpWidget(_wrap(app, const MainShell()));
-    await _settle(tester);
-    await tab(tester, 'Perfil');
-    await _shot(tester, '08-perfil');
-  }, skip: !_enabled);
-
-  testWidgets('09 relatórios', (tester) async {
+  testWidgets('13 relatórios', (tester) async {
     final app = await _makeState(tester);
     await tester.pumpWidget(_wrap(app, const ReportsScreen()));
-    await _shot(tester, '09-relatorios', height: 1900);
+    await _shot(tester, '13-relatorios', height: 1900);
   }, skip: !_enabled);
 
-  testWidgets('10 cadastro', (tester) async {
+  testWidgets('14 mais', (tester) async {
     final app = await _makeState(tester);
-    await tester.pumpWidget(_wrap(app, const MedicationFormScreen()));
-    await _shot(tester, '10-cadastro-1', height: 1300);
-    await tester.enterText(find.byType(TextField).first, 'Metformina');
-    await tester.tap(find.text('Continuar'));
-    await _shot(tester, '11-cadastro-2-horarios', height: 1500);
-    await tester.tap(find.text('Continuar'));
-    await _shot(tester, '12-cadastro-3-estoque');
-    await tester.tap(find.text('Continuar'));
-    await _shot(tester, '13-cadastro-4-detalhes', height: 1300);
+    app.reliability = _report();
+    await tester.pumpWidget(_wrap(app, const ProfileHubScreen()));
+    await _shot(tester, '14-mais', height: 1300);
   }, skip: !_enabled);
 
-  testWidgets('14 detalhes', (tester) async {
+  testWidgets('15 garantia', (tester) async {
     final app = await _makeState(tester);
-    final m = app.meds.firstWhere((m) => m.name == 'Losartana');
-    await tester.pumpWidget(_wrap(app, MedicationDetailScreen(medId: m.id!)));
-    await _shot(tester, '14-detalhes', height: 1600);
+    app.reliability = _report(ok: false);
+    await tester.pumpWidget(_wrap(app, const ReliabilityScreen()));
+    await _shot(tester, '15-garantia-lembretes', height: 2100);
   }, skip: !_enabled);
 
-  testWidgets('15 estoque', (tester) async {
+  testWidgets('16 estoque', (tester) async {
     final app = await _makeState(tester);
     await tester.pumpWidget(_wrap(app, const StockScreen()));
-    await _shot(tester, '15-estoque');
+    await _shot(tester, '16-estoque');
     final m = app.meds.firstWhere((m) => m.name == 'Losartana');
     await tester.pumpWidget(_wrap(app, StockDetailScreen(medId: m.id!)));
-    await _shot(tester, '16-estoque-detalhe');
+    await _shot(tester, '17-estoque-detalhe');
   }, skip: !_enabled);
 
-  testWidgets('17 uso eventual', (tester) async {
+  testWidgets('18 uso eventual', (tester) async {
     final app = await _makeState(tester);
     await tester.pumpWidget(_wrap(app, const PrnScreen()));
-    await _shot(tester, '17-uso-eventual');
+    await _shot(tester, '18-uso-eventual');
   }, skip: !_enabled);
 
-  testWidgets('18 configurações', (tester) async {
+  testWidgets('19 ajustes', (tester) async {
     final app = await _makeState(tester);
     await tester.pumpWidget(_wrap(app, const SettingsScreen()));
-    await _shot(tester, '18-configuracoes', height: 1900);
-  }, skip: !_enabled);
-
-  testWidgets('19 notificações', (tester) async {
-    final app = await _makeState(tester);
-    await tester.pumpWidget(_wrap(app, const NotificationCenterScreen()));
-    await _shot(tester, '19-central-notificacoes', height: 1200);
+    await _shot(tester, '19-ajustes', height: 1700);
   }, skip: !_enabled);
 
   testWidgets('20 apresentação', (tester) async {

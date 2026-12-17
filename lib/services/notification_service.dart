@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:flutter/material.dart';
@@ -60,8 +61,8 @@ class _Planned {
   final String body;
   final Medication med;
   final DosePayload payload;
-  final bool withActions;
-  _Planned(this.id, this.at, this.title, this.body, this.med, this.payload, {this.withActions = true});
+  final Duration? timeout;
+  _Planned(this.id, this.at, this.title, this.body, this.med, this.payload, {this.timeout});
 }
 
 class PermissionState {
@@ -70,13 +71,20 @@ class PermissionState {
   const PermissionState(this.notificationsEnabled, this.exactAlarmsAllowed);
 }
 
-/// Notificações locais nativas com agendamento persistente.
+/// Notificações locais nativas, tratadas como alarme.
 ///
-/// Estratégia: mantém uma "janela" de lembretes já agendados no sistema
-/// (7 dias no Android; no iOS, limitada a ~60 pendentes pelo sistema).
-/// A janela é recalculada ao abrir o app, ao voltar do segundo plano, a cada
-/// alteração de tratamento ou registro de dose e quando o fuso muda. O plugin
-/// restaura os agendamentos após reiniciar o aparelho (Android).
+/// Garantias no Android:
+/// * cada lembrete é agendado com `setAlarmClock` (modo despertador), que o
+///   sistema não adia mesmo em economia de bateria / soneca;
+/// * canal de som de ALARME (toca mesmo no silencioso), vibração longa e
+///   prioridade máxima; opcionalmente abre a tela de alarme sobre a tela
+///   bloqueada e mantém a notificação fixa até TOMEI/ADIAR;
+/// * repetições automáticas enquanto não houver resposta;
+/// * janela de 14 dias reprogramada ao abrir o app, ao voltar do segundo
+///   plano, a cada alteração e a cada resposta na própria notificação; o
+///   plugin restaura tudo após reiniciar o aparelho ou atualizar o app;
+/// * um aviso de manutenção é agendado antes do fim da janela, caso o app
+///   fique muitos dias sem ser aberto.
 class NotificationService {
   NotificationService._();
   static final instance = NotificationService._();
@@ -85,29 +93,73 @@ class NotificationService {
   bool _ready = false;
   String _tzName = 'America/Sao_Paulo';
 
-  /// Último problema encontrado (exibido na Central de notificações).
+  /// Último problema encontrado (exibido na tela "Garantia dos lembretes").
   String? lastError;
 
   /// Quantidade de lembretes agendados na última reprogramação.
   int lastScheduledCount = 0;
   DateTime? lastRescheduleAt;
+  DateTime? nextReminderAt;
 
   /// Disparado quando uma ação da notificação alterou dados.
   final changes = StreamController<void>.broadcast();
 
-  /// Disparado quando o usuário toca no corpo de uma notificação de dose.
+  /// Disparado quando o usuário toca numa notificação de dose.
   final taps = StreamController<DosePayload>.broadcast();
 
-  static final _chDefault = AndroidNotificationChannel('doses_v1', 'Lembretes de doses',
-      description: 'Horários dos medicamentos', importance: Importance.max);
-  static final _chNoVib = AndroidNotificationChannel('doses_novib_v1', 'Lembretes de doses (sem vibração)',
-      description: 'Horários dos medicamentos sem vibração', importance: Importance.max, enableVibration: false);
-  static final _chSilent = AndroidNotificationChannel('doses_silent_v1', 'Lembretes discretos',
-      description: 'Lembretes sem som', importance: Importance.high, playSound: false, enableVibration: false);
-  static final _chAlerts = AndroidNotificationChannel('alerts_v1', 'Avisos de estoque e tratamento',
-      description: 'Estoque baixo, vencimento e término de tratamento', importance: Importance.defaultImportance);
-  static final _chSummary = AndroidNotificationChannel('summary_v1', 'Resumo diário',
-      description: 'Resumo das doses do dia', importance: Importance.low);
+  static final _vibration = Int64List.fromList([0, 900, 400, 900, 400, 900]);
+
+  static final _chAlarm = AndroidNotificationChannel(
+    'dose_alarme_v2',
+    'Doses (alarme)',
+    description: 'Lembretes de doses com som de alarme, que toca mesmo no modo silencioso',
+    importance: Importance.max,
+    audioAttributesUsage: AudioAttributesUsage.alarm,
+    vibrationPattern: _vibration,
+  );
+  static final _chAlarmNoVib = AndroidNotificationChannel(
+    'dose_alarme_sem_vibrar_v2',
+    'Doses (alarme, sem vibração)',
+    description: 'Lembretes de doses com som de alarme, sem vibrar',
+    importance: Importance.max,
+    audioAttributesUsage: AudioAttributesUsage.alarm,
+    enableVibration: false,
+  );
+  static final _chNormal = AndroidNotificationChannel(
+    'dose_normal_v2',
+    'Doses (som de notificação)',
+    description: 'Lembretes de doses com o som de notificação do aparelho',
+    importance: Importance.max,
+    vibrationPattern: _vibration,
+  );
+  static final _chNormalNoVib = AndroidNotificationChannel(
+    'dose_normal_sem_vibrar_v2',
+    'Doses (notificação, sem vibração)',
+    description: 'Lembretes de doses sem vibrar',
+    importance: Importance.max,
+    enableVibration: false,
+  );
+  static final _chSilent = AndroidNotificationChannel(
+    'dose_discreto_v2',
+    'Doses (discretas)',
+    description: 'Lembretes sem som, para remédios marcados como discretos',
+    importance: Importance.high,
+    playSound: false,
+    enableVibration: false,
+  );
+  static final _chAlerts = AndroidNotificationChannel('avisos_v2', 'Avisos',
+      description: 'Estoque baixo, vencimento, término de tratamento e manutenção dos lembretes',
+      importance: Importance.high);
+  static final _chSummary = AndroidNotificationChannel('resumo_v2', 'Resumo diário',
+      description: 'Resumo das doses do dia', importance: Importance.defaultImportance);
+
+  static const _oldChannels = [
+    'doses_v1',
+    'doses_novib_v1',
+    'doses_silent_v1',
+    'alerts_v1',
+    'summary_v1',
+  ];
 
   AndroidFlutterLocalNotificationsPlugin? get _android =>
       plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
@@ -125,8 +177,8 @@ class NotificationService {
       requestSoundPermission: false,
       notificationCategories: [
         DarwinNotificationCategory(_categoryDose, actions: [
-          DarwinNotificationAction.plain(actionTaken, 'TOMADO'),
-          DarwinNotificationAction.plain(actionSnooze, 'LEMBRAR MAIS TARDE'),
+          DarwinNotificationAction.plain(actionTaken, 'TOMEI'),
+          DarwinNotificationAction.plain(actionSnooze, 'LEMBRAR DEPOIS'),
           DarwinNotificationAction.plain(actionPostpone, 'ADIAR'),
         ]),
       ],
@@ -139,14 +191,20 @@ class NotificationService {
     try {
       await doInit('ic_stat_pill');
     } catch (e) {
-      // Se o ícone próprio não estiver disponível, usa o ícone do app.
       lastError = 'Ícone de notificação indisponível ($e). Usando o ícone do app.';
       await doInit('@mipmap/ic_launcher');
     }
     final a = _android;
     if (a != null) {
-      for (final ch in [_chDefault, _chNoVib, _chSilent, _chAlerts, _chSummary]) {
+      for (final ch in [_chAlarm, _chAlarmNoVib, _chNormal, _chNormalNoVib, _chSilent, _chAlerts, _chSummary]) {
         await a.createNotificationChannel(ch);
+      }
+      if (!background) {
+        for (final id in _oldChannels) {
+          try {
+            await a.deleteNotificationChannel(id);
+          } catch (_) {}
+        }
       }
     }
     _ready = true;
@@ -170,7 +228,7 @@ class NotificationService {
     return changed;
   }
 
-  /// Verifica se o app foi aberto pelo toque numa notificação.
+  /// Verifica se o app foi aberto pelo toque (ou tela cheia) numa notificação.
   Future<DosePayload?> launchPayload() async {
     final d = await plugin.getNotificationAppLaunchDetails();
     if (d == null || !d.didNotificationLaunchApp) return null;
@@ -205,6 +263,8 @@ class NotificationService {
     }
   }
 
+  Future<void> requestExactAlarms() async => _android?.requestExactAlarmsPermission();
+
   // ------------------------------------------------------------- respostas
   Future<void> handleResponse(NotificationResponse r) async {
     final p = DosePayload.decode(r.payload);
@@ -214,18 +274,24 @@ class NotificationService {
       taps.add(p);
       return;
     }
-    final db = await AppDatabase.open();
-    final s = await db.loadSettings();
-    if (action == actionTaken) {
-      final (_, alert) = await DoseService.confirmTaken(db, p.medId, p.scheduledAt, source: 'notificacao');
-      await cancelDose(p.medId, p.scheduledAt);
-      if (alert != null) await showStockAlert(alert, s);
-    } else if (action == actionSnooze || action == actionPostpone) {
-      final min = action == actionSnooze ? s.snoozeMinutes : s.postponeMinutes;
-      final until = await DoseService.snooze(db, p.medId, p.scheduledAt, min, source: 'notificacao');
-      await cancelDose(p.medId, p.scheduledAt);
-      final med = await db.medication(p.medId);
-      if (med != null) await scheduleSnooze(med, p.scheduledAt, until, s);
+    try {
+      final db = await AppDatabase.open();
+      final s = await db.loadSettings();
+      if (action == actionTaken) {
+        final (_, alert) = await DoseService.confirmTaken(db, p.medId, p.scheduledAt, source: 'notificacao');
+        await cancelDose(p.medId, p.scheduledAt);
+        if (alert != null) await showStockAlert(alert, s);
+      } else if (action == actionSnooze || action == actionPostpone) {
+        final min = action == actionSnooze ? s.snoozeMinutes : s.postponeMinutes;
+        final until = await DoseService.snooze(db, p.medId, p.scheduledAt, min, source: 'notificacao');
+        await cancelDose(p.medId, p.scheduledAt);
+        final med = await db.medication(p.medId);
+        if (med != null) await scheduleSnooze(med, p.scheduledAt, until, s);
+      }
+      // Cada resposta também renova a janela de lembretes futuros.
+      await rescheduleAll();
+    } catch (e) {
+      lastError = 'Falha ao registrar pela notificação: $e';
     }
     if (!changes.isClosed) changes.add(null);
   }
@@ -242,6 +308,8 @@ class NotificationService {
   static int doseId(int medId, DateTime scheduledAt, int slot) => _key(medId, scheduledAt) * 8 + slot;
 
   static const _summaryId = 1400000000;
+  static const _maintenanceId = 1400000001;
+  static const testId = 1399999998;
   static int _alertId(int medId, int kind) => 1500000000 + medId * 4 + kind; // 0 venc., 1 término, 2 estoque
 
   Future<void> cancelDose(int medId, DateTime scheduledAt) async {
@@ -251,51 +319,67 @@ class NotificationService {
   }
 
   // ---------------------------------------------------------- detalhes
-  NotificationDetails _doseDetails(Medication med, AppSettings s, String body, {bool actions = true}) {
-    final ch = med.silent ? _chSilent : (s.vibration ? _chDefault : _chNoVib);
+  AndroidNotificationChannel _channelFor(Medication med, AppSettings s) {
+    if (med.silent) return _chSilent;
+    if (s.alarmSound) return s.vibration ? _chAlarm : _chAlarmNoVib;
+    return s.vibration ? _chNormal : _chNormalNoVib;
+  }
+
+  NotificationDetails _doseDetails(Medication med, AppSettings s, String body,
+      {bool actions = true, Duration? timeout, bool advance = false}) {
+    final ch = advance ? _chAlerts : _channelFor(med, s);
+    final alarm = !advance && !med.silent;
     return NotificationDetails(
       android: AndroidNotificationDetails(
         ch.id,
         ch.name,
         channelDescription: ch.description,
         importance: ch.importance,
-        priority: Priority.high,
-        category: AndroidNotificationCategory.reminder,
-        visibility: s.privacyMode ? NotificationVisibility.secret : NotificationVisibility.private,
+        priority: Priority.max,
+        category: alarm && s.alarmSound ? AndroidNotificationCategory.alarm : AndroidNotificationCategory.reminder,
+        audioAttributesUsage: ch.audioAttributesUsage,
+        fullScreenIntent: alarm && s.fullScreen,
+        ongoing: alarm && s.persistent,
+        autoCancel: !(alarm && s.persistent),
+        timeoutAfter: timeout?.inMilliseconds,
+        additionalFlags: alarm && s.insistent ? Int32List.fromList([4]) : null, // FLAG_INSISTENT
+        visibility: s.privacyMode ? NotificationVisibility.private : NotificationVisibility.public,
         color: Color(med.color),
         styleInformation: BigTextStyleInformation(body),
-        ticker: 'Lembrete de medicamento',
+        ticker: 'Hora do remédio',
+        showWhen: true,
         actions: actions
             ? [
-                AndroidNotificationAction(actionTaken, 'TOMADO', cancelNotification: true),
-                AndroidNotificationAction(actionSnooze, 'LEMBRAR EM ${s.snoozeMinutes} MIN', cancelNotification: true),
-                AndroidNotificationAction(actionPostpone, 'ADIAR', cancelNotification: true),
+                AndroidNotificationAction(actionTaken, 'TOMEI', cancelNotification: true),
+                AndroidNotificationAction(actionSnooze, 'EM ${s.snoozeMinutes} MIN', cancelNotification: true),
+                AndroidNotificationAction(actionPostpone, 'ADIAR ${s.postponeMinutes} MIN', cancelNotification: true),
               ]
             : null,
       ),
       iOS: DarwinNotificationDetails(
         categoryIdentifier: actions ? _categoryDose : null,
         presentSound: !med.silent,
-        interruptionLevel: InterruptionLevel.active,
+        interruptionLevel: InterruptionLevel.timeSensitive,
       ),
     );
   }
 
-  (String, String) _texts(Medication med, DateTime scheduledAt, AppSettings s, {String kind = 'main'}) {
+  (String, String) _texts(Medication med, DateTime scheduledAt, AppSettings s,
+      {String kind = 'main', String? profileName}) {
     if (s.privacyMode) {
       final t = kind == 'repeat' ? 'Lembrete pendente' : 'Lembrete';
-      return (t, 'Você tem um lembrete agendado para ${fmtTime(scheduledAt)}. Toque para ver.');
+      return (t, 'Você tem um lembrete das ${fmtTime(scheduledAt)}. Toque para ver.');
     }
+    final who = profileName == null ? '' : ' • $profileName';
     final title = switch (kind) {
-      'repeat' => 'Dose ainda não registrada',
-      'snooze' => 'Lembrete adiado: hora do seu medicamento',
-      'advance' => 'Em breve: ${med.displayName}',
-      _ => 'Hora do seu medicamento',
+      'repeat' => 'Ainda não registrado: ${med.displayName}',
+      'snooze' => 'Hora do remédio (adiado)$who',
+      'advance' => 'Daqui a pouco: ${med.displayName}',
+      _ => 'Hora do remédio$who',
     };
     final lines = <String>[
-      med.displayName,
-      'Quantidade: ${med.doseDescription}',
-      'Horário programado: ${fmtTime(scheduledAt)}',
+      '${med.displayName} — ${med.doseDescription}',
+      'Horário: ${fmtTime(scheduledAt)}',
       if (med.instructions != null && med.instructions!.trim().isNotEmpty) med.instructions!.trim(),
       if (med.foodNote != null && med.foodNote!.trim().isNotEmpty) med.foodNote!.trim(),
     ];
@@ -304,11 +388,10 @@ class NotificationService {
 
   bool _exact = true;
 
-  /// Agenda uma notificação. Lembretes de dose usam o modo "despertador"
-  /// (setAlarmClock), o mais confiável do Android mesmo com economia de
-  /// bateria; os demais avisos usam alarme exato comum.
+  /// Agenda uma notificação no modo despertador (o mais confiável do
+  /// Android). Sem permissão de alarme exato, cai para o modo inexato.
   Future<bool> _zoned(int id, DateTime at, String title, String body, NotificationDetails details,
-      {String? payload, DateTimeComponents? match, bool alarm = false}) async {
+      {String? payload, DateTimeComponents? match, bool alarm = true}) async {
     final when = tz.TZDateTime.from(at, tz.local);
     final mode = !_exact
         ? AndroidScheduleMode.inexactAllowWhileIdle
@@ -318,12 +401,13 @@ class NotificationService {
           androidScheduleMode: mode, payload: payload, matchDateTimeComponents: match);
       return true;
     } on PlatformException catch (e) {
-      // Sem permissão de alarme exato: tenta o modo inexato.
-      lastError = 'Alarme exato recusado pelo sistema (${e.code}). Os avisos podem atrasar.';
+      lastError = 'O Android recusou o alarme exato (${e.code}). Os avisos podem atrasar.';
       _exact = false;
       try {
         await plugin.zonedSchedule(id, title, body, when, details,
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle, payload: payload, matchDateTimeComponents: match);
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            payload: payload,
+            matchDateTimeComponents: match);
         return true;
       } catch (e2) {
         lastError = 'Falha ao agendar lembrete: $e2';
@@ -343,34 +427,23 @@ class NotificationService {
         payload: DosePayload(med.id!, scheduledAt).encode());
   }
 
-  /// Agenda um lembrete de teste para daqui a [minutes] minuto(s).
-  Future<DateTime> scheduleTest({int minutes = 1}) async {
+  /// Agenda um lembrete de teste completo (mesmo canal e modo das doses).
+  Future<DateTime> scheduleTest(AppSettings s, {int minutes = 1}) async {
     final at = DateTime.now().add(Duration(minutes: minutes));
-    final ch = _chDefault;
-    await _zoned(
-      1399999998,
-      at,
-      'Teste de lembrete agendado',
-      'Se você está vendo esta mensagem, os lembretes agendados estão funcionando.',
-      NotificationDetails(
-        android: AndroidNotificationDetails(ch.id, ch.name,
-            channelDescription: ch.description, importance: Importance.max, priority: Priority.high,
-            category: AndroidNotificationCategory.reminder),
-        iOS: const DarwinNotificationDetails(),
-      ),
-      alarm: true,
-    );
+    final fake = Medication(id: 0, profileId: 0, name: 'Teste de lembrete', doseQty: 1, color: 0xFF0E7C66);
+    final body = 'Se você está vendo isto com o app fechado, os lembretes estão funcionando.';
+    await _zoned(testId, at, 'Teste: hora do remédio', body, _doseDetails(fake, s, body, actions: false));
     return at;
   }
 
   Future<void> scheduleSnooze(Medication med, DateTime scheduledAt, DateTime until, AppSettings s) async {
     final (title, body) = _texts(med, scheduledAt, s, kind: 'snooze');
     await _zoned(doseId(med.id!, scheduledAt, 4), until, title, body, _doseDetails(med, s, body),
-        payload: DosePayload(med.id!, scheduledAt).encode(), alarm: true);
+        payload: DosePayload(med.id!, scheduledAt).encode());
   }
 
   Future<void> showStockAlert(StockAlert a, AppSettings s) async {
-    final name = s.privacyMode ? 'um medicamento' : a.med.displayName;
+    final name = s.privacyMode ? 'um remédio' : a.med.displayName;
     final title = a.empty ? 'Estoque esgotado' : 'Estoque baixo';
     final body = a.empty
         ? 'O estoque de $name chegou a zero.'
@@ -379,7 +452,8 @@ class NotificationService {
   }
 
   NotificationDetails _alertDetails() => NotificationDetails(
-        android: AndroidNotificationDetails(_chAlerts.id, _chAlerts.name, channelDescription: _chAlerts.description),
+        android: AndroidNotificationDetails(_chAlerts.id, _chAlerts.name,
+            channelDescription: _chAlerts.description, importance: Importance.high, priority: Priority.high),
         iOS: const DarwinNotificationDetails(),
       );
 
@@ -387,7 +461,7 @@ class NotificationService {
     await plugin.show(
       1399999999,
       'Notificações funcionando',
-      'Este é um teste. Os lembretes de doses aparecerão assim.',
+      'Este é um teste imediato. Faça também o teste com o app fechado.',
       _alertDetails(),
     );
   }
@@ -397,6 +471,8 @@ class NotificationService {
   // ---------------------------------------------------------- reagendamento
   bool _busy = false;
   bool _again = false;
+  final _signatures = <int, String>{};
+  String _lastSettingsSig = '';
 
   /// Recalcula todos os lembretes a partir do banco de dados.
   Future<void> rescheduleAll() async {
@@ -422,18 +498,26 @@ class NotificationService {
       _exact = await _android?.canScheduleExactNotifications() ?? true;
     }
     final meds = (await db.allMedications()).where((m) => m.status == MedStatus.active).toList();
+    final profiles = await db.profiles();
+    final names = {for (final p in profiles) p.id!: p.name};
+    final multi = profiles.length > 1;
     final schedules = await db.allSchedules();
     final now = DateTime.now();
-    final windowDays = Platform.isIOS ? 2 : 7;
-    final cap = Platform.isIOS ? 56 : 400;
+    final windowDays = Platform.isIOS ? 2 : 14;
+    final repeatDays = Platform.isIOS ? 1 : 3;
+    final cap = Platform.isIOS ? 56 : 420;
     final from = now.subtract(const Duration(days: 1));
     final to = DateTime(now.year, now.month, now.day + windowDays + 1);
+    final repeatLimit = DateTime(now.year, now.month, now.day + repeatDays + 1);
     final records = {
       for (final r in await db.allRecordsBetween(from, to)) '${r.medicationId}|${r.scheduledAt}': r,
     };
+    final repeats = s.maxRepeats.clamp(0, 3);
+    final repeatGap = Duration(minutes: s.repeatEveryMinutes);
 
     final planned = <_Planned>[];
     for (final med in meds.where((m) => !m.isPrn)) {
+      final who = multi ? names[med.profileId] : null;
       final occ = ScheduleEngine.occurrencesBetween(schedules[med.id] ?? const [], from, to);
       for (final t in occ) {
         final rec = records['${med.id}|${dtKey(t)}'];
@@ -442,7 +526,7 @@ class NotificationService {
           if (rec.status == RecordStatus.snoozed && rec.snoozedUntil != null) {
             final until = parseDtKey(rec.snoozedUntil!);
             if (until.isAfter(now)) {
-              final (title, body) = _texts(med, t, s, kind: 'snooze');
+              final (title, body) = _texts(med, t, s, kind: 'snooze', profileName: who);
               planned.add(_Planned(doseId(med.id!, t, 4), until, title, body, med, payload));
             }
           }
@@ -451,39 +535,86 @@ class NotificationService {
         if (s.advanceMinutes > 0) {
           final a = t.subtract(Duration(minutes: s.advanceMinutes));
           if (a.isAfter(now)) {
-            final (title, body) = _texts(med, t, s, kind: 'advance');
-            planned.add(_Planned(doseId(med.id!, t, 5), a, title, body, med, payload));
+            final (title, body) = _texts(med, t, s, kind: 'advance', profileName: who);
+            planned.add(_Planned(doseId(med.id!, t, 5), a, title, body, med, payload, timeout: Duration(minutes: s.advanceMinutes)));
           }
         }
+        final withRepeats = repeats > 0 && t.isBefore(repeatLimit);
         if (t.isAfter(now)) {
-          final (title, body) = _texts(med, t, s);
-          planned.add(_Planned(doseId(med.id!, t, 0), t, title, body, med, payload));
+          final (title, body) = _texts(med, t, s, profileName: who);
+          // Some quando a repetição chegar, para não acumular notificações.
+          planned.add(_Planned(doseId(med.id!, t, 0), t, title, body, med, payload, timeout: withRepeats ? repeatGap : null));
         }
-        final repeats = s.maxRepeats.clamp(0, 3);
-        for (var k = 1; k <= repeats; k++) {
-          final rt = t.add(Duration(minutes: s.repeatEveryMinutes * k));
-          if (rt.isAfter(now)) {
-            final (title, body) = _texts(med, t, s, kind: 'repeat');
-            planned.add(_Planned(doseId(med.id!, t, k), rt, title, body, med, payload));
+        if (withRepeats) {
+          for (var k = 1; k <= repeats; k++) {
+            final rt = t.add(repeatGap * k);
+            if (rt.isAfter(now)) {
+              final (title, body) = _texts(med, t, s, kind: 'repeat', profileName: who);
+              planned.add(_Planned(doseId(med.id!, t, k), rt, title, body, med, payload, timeout: k < repeats ? repeatGap : null));
+            }
           }
         }
       }
     }
     planned.sort((a, b) => a.at.compareTo(b.at));
 
-    // Preserva o teste agendado, se houver.
+    // Sincroniza com o que já está agendado no sistema: cancela só o que saiu
+    // do plano (nunca apaga avisos já na tela) e reagenda só o que mudou.
+    final plan = planned.take(cap).toList();
+    final planIds = {for (final p in plan) p.id};
     final pendingNow = await plugin.pendingNotificationRequests();
+    final pendingIds = <int>{};
     for (final r in pendingNow) {
-      if (r.id != 1399999998) await plugin.cancel(r.id);
+      pendingIds.add(r.id);
+      if (r.id != testId && !planIds.contains(r.id)) await plugin.cancel(r.id);
     }
+    final settingsSig = '${s.toKv()}';
+    if (settingsSig != _lastSettingsSig) _signatures.clear();
+    _lastSettingsSig = settingsSig;
     var ok = 0;
-    for (final p in planned.take(cap)) {
-      final done = await _zoned(p.id, p.at, p.title, p.body, _doseDetails(p.med, s, p.body, actions: p.withActions),
-          payload: p.payload.encode(), alarm: true);
-      if (done) ok++;
+    DateTime? last;
+    for (final p in plan) {
+      final adv = p.id % 8 == 5;
+      final sig = '${p.at.millisecondsSinceEpoch}|${p.title}|${p.body}|${p.med.color}|${p.med.silent}|${p.timeout?.inMinutes}';
+      if (pendingIds.contains(p.id) && _signatures[p.id] == sig) {
+        ok++;
+        last = p.at;
+        continue;
+      }
+      _signatures[p.id] = sig;
+      final done = await _zoned(
+        p.id,
+        p.at,
+        p.title,
+        p.body,
+        _doseDetails(p.med, s, p.body, timeout: p.timeout, advance: adv, actions: !adv),
+        payload: p.payload.encode(),
+        alarm: !adv,
+      );
+      if (done) {
+        ok++;
+        last = p.at;
+      }
     }
     lastScheduledCount = ok;
     lastRescheduleAt = DateTime.now();
+    nextReminderAt = planned.where((p) => p.id % 8 == 0).map((p) => p.at).firstOrNull;
+
+    // Manutenção: se o app não for aberto até perto do fim da janela, avisa.
+    if (last != null && planned.length > 3) {
+      var at = last.subtract(const Duration(days: 1));
+      at = DateTime(at.year, at.month, at.day, 9, 30);
+      if (at.isAfter(now.add(const Duration(hours: 12)))) {
+        await _zoned(
+          _maintenanceId,
+          at,
+          'Abra o Meu Remédio',
+          'Toque para renovar os lembretes dos próximos dias. Sem isso, eles param em breve.',
+          _alertDetails(),
+          alarm: false,
+        );
+      }
+    }
 
     // Avisos de vencimento e de término de tratamento (09:00 local).
     for (final med in meds) {
@@ -491,9 +622,10 @@ class NotificationService {
         final exp = parseDateKey(med.expiryDate!);
         final at = DateTime(exp.year, exp.month, exp.day - 7, 9);
         if (at.isAfter(now)) {
-          final name = s.privacyMode ? 'Um medicamento' : med.displayName;
-          await _zoned(_alertId(med.id!, 0), at, 'Medicamento próximo do vencimento',
-              '$name vence em ${fmtDate(exp)}. Confira a embalagem.', _alertDetails());
+          final name = s.privacyMode ? 'Um remédio' : med.displayName;
+          await _zoned(_alertId(med.id!, 0), at, 'Remédio perto do vencimento',
+              '$name vence em ${fmtDate(exp)}. Confira a embalagem.', _alertDetails(),
+              alarm: false);
         }
       }
       final list = schedules[med.id] ?? const <Schedule>[];
@@ -503,8 +635,9 @@ class NotificationService {
         final at = DateTime(end.year, end.month, end.day - 2, 9);
         if (at.isAfter(now)) {
           final name = s.privacyMode ? 'Um tratamento' : 'O tratamento com ${med.displayName}';
-          await _zoned(_alertId(med.id!, 1), at, 'Tratamento próximo do encerramento',
-              '$name termina em ${fmtDate(end)}.', _alertDetails());
+          await _zoned(_alertId(med.id!, 1), at, 'Tratamento terminando',
+              '$name termina em ${fmtDate(end)}.', _alertDetails(),
+              alarm: false);
         }
       }
     }
@@ -517,12 +650,13 @@ class NotificationService {
         _summaryId,
         at,
         'Resumo do dia',
-        'Toque para ver os medicamentos programados para hoje.',
+        'Toque para ver os remédios programados para hoje.',
         NotificationDetails(
           android: AndroidNotificationDetails(_chSummary.id, _chSummary.name, channelDescription: _chSummary.description),
           iOS: const DarwinNotificationDetails(),
         ),
         match: DateTimeComponents.time,
+        alarm: false,
       );
     }
   }

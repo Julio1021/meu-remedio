@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/formatters.dart';
@@ -10,23 +12,128 @@ import '../../domain/schedule_engine.dart';
 import '../../services/dose_service.dart';
 import '../../state/app_state.dart';
 
+// ============================================================== estrutura
+
+/// Bloco branco com cantos generosos — a unidade visual do app.
+class Panel extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final VoidCallback? onTap;
+  final Color? color;
+  final Color? borderColor;
+  final double radius;
+  const Panel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.onTap,
+    this.color,
+    this.borderColor,
+    this.radius = 22,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(radius);
+    return Material(
+      color: color ?? context.cs.surface,
+      shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: borderColor ?? context.tones.line)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+    );
+  }
+}
+
+/// Título de seção: rótulo pequeno em caixa-alta + ação opcional.
 class SectionTitle extends StatelessWidget {
   final String text;
   final Widget? trailing;
-  const SectionTitle(this.text, {super.key, this.trailing});
+  final EdgeInsetsGeometry padding;
+  const SectionTitle(this.text, {super.key, this.trailing, this.padding = const EdgeInsets.fromLTRB(4, 24, 4, 10)});
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+        padding: padding,
         child: Row(children: [
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(text, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              child: Text(text.toUpperCase(), style: context.tt.labelSmall),
             ),
           ),
-          if (trailing != null) trailing!,
+          if (trailing != null) DefaultTextStyle.merge(style: context.tt.labelMedium?.copyWith(color: context.tones.ink2), child: trailing!),
         ]),
+      );
+}
+
+/// Título grande das telas principais (sem barra de app).
+class PageTitle extends StatelessWidget {
+  final String title;
+  final String? overline;
+  final List<Widget> actions;
+  const PageTitle(this.title, {super.key, this.overline, this.actions = const []});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (overline != null) Text(overline!.toUpperCase(), style: context.tt.labelSmall),
+              if (overline != null) const SizedBox(height: 4),
+              Semantics(header: true, child: Text(title, style: context.tt.headlineMedium)),
+            ]),
+          ),
+          ...actions,
+        ]),
+      );
+}
+
+/// Botão redondo suave usado nos cabeçalhos.
+class RoundIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final bool dot;
+  final Color? dotColor;
+  const RoundIconButton({super.key, required this.icon, required this.tooltip, required this.onPressed, this.dot = false, this.dotColor});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: Semantics(
+          button: true,
+          label: tooltip,
+          child: Material(
+            color: context.cs.surface,
+            shape: CircleBorder(side: BorderSide(color: context.tones.line)),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onPressed,
+              child: SizedBox(
+                width: 46,
+                height: 46,
+                child: Stack(alignment: Alignment.center, children: [
+                  Icon(icon, size: 22, color: context.cs.onSurface),
+                  if (dot)
+                    Positioned(
+                      top: 11,
+                      right: 11,
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: dotColor ?? AppColors.coral,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: context.cs.surface, width: 2),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+            ),
+          ),
+        ),
       );
 }
 
@@ -38,68 +145,127 @@ class EmptyState extends StatelessWidget {
   const EmptyState({super.key, required this.icon, required this.title, required this.message, this.action});
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(color: cs.primary.withValues(alpha: 0.08), shape: BoxShape.circle),
-          child: Icon(icon, size: 40, color: cs.primary),
-        ),
-        const SizedBox(height: 16),
-        Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        Text(message, textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
-        if (action != null) ...[const SizedBox(height: 20), action!],
-      ]),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 36),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 84,
+            height: 84,
+            decoration: BoxDecoration(color: context.tones.primarySoft, borderRadius: BorderRadius.circular(28)),
+            child: Icon(icon, size: 40, color: context.cs.primary),
+          ),
+          const SizedBox(height: 18),
+          Text(title, textAlign: TextAlign.center, style: context.tt.titleLarge),
+          const SizedBox(height: 8),
+          Text(message, textAlign: TextAlign.center, style: context.tt.bodyMedium?.copyWith(color: context.tones.ink2)),
+          if (action != null) ...[const SizedBox(height: 22), action!],
+        ]),
+      );
 }
 
-/// Status sempre com texto e ícone — nunca apenas cor.
+/// Situação da dose: sempre ícone + texto, nunca só cor.
 class StatusChip extends StatelessWidget {
   final DoseStatus status;
-  const StatusChip(this.status, {super.key});
+  final String? suffix;
+  const StatusChip(this.status, {super.key, this.suffix});
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.forStatus(status);
+    final label = doseStatusLabels[status]! + (suffix == null ? '' : ' $suffix');
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(color: c.withValues(alpha: context.isDark ? 0.22 : 0.12), borderRadius: BorderRadius.circular(10)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(AppColors.iconForStatus(status), size: 14, color: c),
-        const SizedBox(width: 4),
-        Text(doseStatusLabels[status]!, style: TextStyle(color: c, fontSize: 12, fontWeight: FontWeight.w600)),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.fade,
+              softWrap: false,
+              style: TextStyle(color: c, fontSize: 12.5, fontWeight: FontWeight.w800)),
+        ),
       ]),
     );
   }
 }
 
+/// Ícone do remédio: quadrado arredondado na cor escolhida (ou a foto).
 class MedAvatar extends StatelessWidget {
   final Medication med;
   final double size;
-  const MedAvatar(this.med, {super.key, this.size = 44});
+  final bool muted;
+  const MedAvatar(this.med, {super.key, this.size = 46, this.muted = false});
 
   @override
   Widget build(BuildContext context) {
     final c = Color(med.color);
     final photo = med.photoPath;
+    final r = BorderRadius.circular(size * 0.32);
     if (photo != null && File(photo).existsSync()) {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(size / 3),
-        child: Image.file(File(photo), width: size, height: size, fit: BoxFit.cover, semanticLabel: 'Foto de ${med.name}'),
+        borderRadius: r,
+        child: Opacity(
+          opacity: muted ? 0.55 : 1,
+          child: Image.file(File(photo), width: size, height: size, fit: BoxFit.cover, cacheWidth: (size * 3).round(), semanticLabel: 'Foto de ${med.name}'),
+        ),
       );
     }
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: c.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(size / 3)),
-      child: Icon(iconForForm(med.form), color: c, size: size * 0.55, semanticLabel: med.form),
+      decoration: BoxDecoration(
+        color: muted ? context.tones.surface2 : c.withValues(alpha: context.isDark ? 0.25 : 0.13),
+        borderRadius: r,
+      ),
+      child: Icon(iconForForm(med.form), color: muted ? context.tones.ink3 : c, size: size * 0.52, semanticLabel: med.form),
     );
   }
+}
+
+/// Anel de progresso (doses tomadas / programadas).
+class ProgressRing extends StatelessWidget {
+  final double value;
+  final double size;
+  final double stroke;
+  final Color color;
+  final Color track;
+  final Widget? child;
+  const ProgressRing({super.key, required this.value, this.size = 64, this.stroke = 7, required this.color, required this.track, this.child});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(
+          painter: _RingPainter(value.clamp(0, 1).toDouble(), stroke, color, track),
+          child: Center(child: child),
+        ),
+      );
+}
+
+class _RingPainter extends CustomPainter {
+  final double v;
+  final double stroke;
+  final Color color;
+  final Color track;
+  _RingPainter(this.v, this.stroke, this.color, this.track);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final r = rect.deflate(stroke / 2);
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(r, 0, math.pi * 2, false, p..color = track);
+    if (v > 0) canvas.drawArc(r, -math.pi / 2, math.pi * 2 * v, false, p..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter o) => o.v != v || o.color != color || o.track != track || o.stroke != stroke;
 }
 
 class StatCard extends StatelessWidget {
@@ -110,24 +276,161 @@ class StatCard extends StatelessWidget {
   const StatCard({super.key, required this.label, required this.value, required this.color, required this.icon});
 
   @override
-  Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(height: 10),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(value, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-            ),
-            Text(label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13, height: 1.2)),
-          ]),
+  Widget build(BuildContext context) => Panel(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(11)),
+            child: Icon(icon, color: color, size: 19),
+          ),
+          const SizedBox(height: 12),
+          Text(value, style: context.tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 2),
+          Text(label, style: context.tt.bodySmall?.copyWith(height: 1.25)),
+        ]),
+      );
+}
+
+/// Grade de indicadores em duas colunas que acompanha a altura do conteúdo.
+class StatGrid extends StatelessWidget {
+  final List<Widget> children;
+  const StatGrid({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        for (var i = 0; i < children.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: 10),
+          IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: children[i]),
+              const SizedBox(width: 10),
+              Expanded(child: i + 1 < children.length ? children[i + 1] : const SizedBox()),
+            ]),
+          ),
+        ],
+      ]);
+}
+
+class LabeledValue extends StatelessWidget {
+  final String label;
+  final String value;
+  const LabeledValue(this.label, this.value, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(flex: 2, child: Text(label, style: context.tt.bodyMedium?.copyWith(color: context.tones.ink2))),
+          const SizedBox(width: 10),
+          Expanded(flex: 3, child: Text(value, style: context.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w700))),
+        ]),
+      );
+}
+
+/// Grupo de opções em lista (estilo ajustes do sistema).
+class SettingsGroup extends StatelessWidget {
+  final String? title;
+  final List<Widget> children;
+  const SettingsGroup({super.key, this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      if (i > 0) items.add(Divider(indent: 64, height: 1, color: context.tones.line));
+      items.add(children[i]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (title != null) SectionTitle(title!),
+      Panel(padding: EdgeInsets.zero, child: Column(children: items)),
+    ]);
+  }
+}
+
+/// Linha de opção com ícone em quadrado colorido.
+class SettingsTile extends StatelessWidget {
+  final IconData icon;
+  final Color? color;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  const SettingsTile({super.key, required this.icon, required this.title, this.subtitle, this.trailing, this.onTap, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? context.cs.primary;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+        child: Row(children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(color: c.withValues(alpha: context.isDark ? 0.22 : 0.12), borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, color: c, size: 21),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: context.tt.titleSmall),
+              if (subtitle != null) ...[
+                const SizedBox(height: 2),
+                Text(subtitle!, style: context.tt.bodySmall),
+              ],
+            ]),
+          ),
+          const SizedBox(width: 8),
+          trailing ?? (onTap != null ? Icon(Icons.chevron_right_rounded, color: context.tones.ink3) : const SizedBox()),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Opção liga/desliga no padrão de [SettingsTile].
+class SwitchTile extends StatelessWidget {
+  final IconData icon;
+  final Color? color;
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  const SwitchTile({super.key, required this.icon, required this.title, this.subtitle, required this.value, required this.onChanged, this.color});
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+        child: SettingsTile(
+          icon: icon,
+          color: color,
+          title: title,
+          subtitle: subtitle,
+          onTap: () => onChanged(!value),
+          trailing: Switch(value: value, onChanged: onChanged),
         ),
       );
 }
+
+/// Chip de horário (ex.: 08:00).
+class TimeChip extends StatelessWidget {
+  final String text;
+  final Color? color;
+  const TimeChip(this.text, {super.key, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? context.cs.primary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(color: c.withValues(alpha: context.isDark ? 0.22 : 0.10), borderRadius: BorderRadius.circular(9)),
+      child: Text(text, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: c, fontFeatures: const [FontFeature.tabularFigures()])),
+    );
+  }
+}
+
+// =============================================================== diálogos
 
 Future<bool> confirmDialog(BuildContext context,
     {required String title, required String message, String confirm = 'Confirmar', bool danger = false}) async {
@@ -136,10 +439,14 @@ Future<bool> confirmDialog(BuildContext context,
     builder: (c) => AlertDialog(
       title: Text(title),
       content: Text(message),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
         FilledButton(
-          style: danger ? FilledButton.styleFrom(backgroundColor: AppColors.danger) : null,
+          style: FilledButton.styleFrom(
+            backgroundColor: danger ? AppColors.danger : null,
+            minimumSize: const Size(110, 48),
+          ),
           onPressed: () => Navigator.pop(c, true),
           child: Text(confirm),
         ),
@@ -159,20 +466,26 @@ void showSnack(BuildContext context, String msg, {VoidCallback? onUndo}) {
   ));
 }
 
-/// Registra a dose como tomada com opção de desfazer.
+/// Registra a dose como tomada, com vibração curta e opção de desfazer.
 Future<void> quickTake(BuildContext context, DoseView d) async {
   final app = context.read<AppState>();
+  final messenger = ScaffoldMessenger.of(context);
+  HapticFeedback.mediumImpact();
   final res = await app.takeDose(d.med.id!, d.scheduledAt);
-  if (!context.mounted) return;
-  if (res == ConfirmResult.alreadyTaken) {
-    showSnack(context, 'Esta dose já estava registrada como tomada.');
-  } else {
-    showSnack(context, '${d.med.displayName} registrado como tomado às ${fmtTime(DateTime.now())}.',
-        onUndo: () => app.undoDose(d.med.id!, d.scheduledAt));
-  }
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(SnackBar(
+    content: Text(res == ConfirmResult.alreadyTaken
+        ? 'Esta dose já estava registrada.'
+        : '${d.med.displayName}: tomado às ${fmtTime(DateTime.now())}.'),
+    action: res == ConfirmResult.alreadyTaken
+        ? null
+        : SnackBarAction(label: 'DESFAZER', onPressed: () => app.undoDose(d.med.id!, d.scheduledAt)),
+  ));
 }
 
-/// Lista de doses (agenda) com botão de confirmação.
+// ================================================================ doses
+
+/// Linha de uma dose na agenda: horário, remédio, situação e botão de tomar.
 class DoseTile extends StatelessWidget {
   final DoseView dose;
   final bool showDate;
@@ -180,146 +493,209 @@ class DoseTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final d = dose;
+    final t = context.tones;
     final done = d.status == DoseStatus.taken;
-    final canAct = d.status != DoseStatus.taken && d.status != DoseStatus.cancelled && d.status != DoseStatus.skipped;
+    final closed = done || d.status == DoseStatus.cancelled || d.status == DoseStatus.skipped;
     final name = d.record?.medName ?? d.med.displayName;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+    final statusColor = AppColors.forStatus(d.status);
+    final emphasize = d.status == DoseStatus.late || d.status == DoseStatus.missed || d.status == DoseStatus.next;
+    String? detail;
+    if (done && d.record != null) detail = 'às ${fmtTime(parseDtKey(d.record!.actionAt))}';
+    if (d.status == DoseStatus.snoozed && d.record?.snoozedUntil != null) {
+      detail = 'até ${fmtTime(parseDtKey(d.record!.snoozedUntil!))}';
+    }
+    return Semantics(
+      label: '${fmtTime(d.scheduledAt)}, $name, ${d.record?.doseDesc ?? d.med.doseDescription}, ${doseStatusLabels[d.status]}',
+      child: Panel(
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        borderColor: emphasize ? statusColor.withValues(alpha: 0.45) : null,
         onTap: () => showDoseSheet(context, d),
-        child: IntrinsicHeight(
-          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Container(width: 5, color: AppColors.forStatus(d.status)),
-            Expanded(child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 12, 8, 12),
-          child: Row(children: [
-            SizedBox(
-              width: 58,
-              child: Column(children: [
-                FittedBox(fit: BoxFit.scaleDown, child: Text(fmtTime(d.scheduledAt),
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: done ? cs.onSurfaceVariant : cs.onSurface))),
-                if (showDate) Text(fmtDate(d.scheduledAt).substring(0, 5), style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+        child: Row(children: [
+          SizedBox(
+            width: 54,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(fmtTime(d.scheduledAt),
+                  style: context.tt.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: closed ? t.ink3 : null,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  )),
+              if (showDate) Text(fmtDate(d.scheduledAt).substring(0, 5), style: context.tt.bodySmall),
+            ]),
+          ),
+          MedAvatar(d.med, size: 42, muted: closed),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.tt.titleSmall?.copyWith(
+                    fontSize: 15.5,
+                    color: closed ? t.ink2 : null,
+                    decoration: done ? TextDecoration.lineThrough : null,
+                    decorationColor: t.ink3,
+                  )),
+              const SizedBox(height: 2),
+              Text(d.record?.doseDesc ?? d.med.doseDescription, style: context.tt.bodySmall),
+              const SizedBox(height: 6),
+              Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                StatusChip(d.status),
+                if (detail != null) Text(detail, style: context.tt.bodySmall),
               ]),
-            ),
-            const SizedBox(width: 6),
-            MedAvatar(d.med, size: 40),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15.5,
-                      decoration: done ? TextDecoration.lineThrough : null,
-                      decorationColor: cs.onSurfaceVariant,
-                    )),
-                const SizedBox(height: 2),
-                Text(d.record?.doseDesc ?? d.med.doseDescription, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
-                const SizedBox(height: 6),
-                Row(children: [
-                  StatusChip(d.status),
-                  if (d.status == DoseStatus.taken && d.record != null) ...[
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text('às ${fmtTime(parseDtKey(d.record!.actionAt))}',
-                          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                    ),
-                  ],
-                  if (d.status == DoseStatus.snoozed && d.record?.snoozedUntil != null) ...[
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text('até ${fmtTime(parseDtKey(d.record!.snoozedUntil!))}',
-                          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                    ),
-                  ],
-                ]),
-              ]),
-            ),
-            if (canAct)
-              IconButton.filledTonal(
-                tooltip: 'Registrar como tomado',
-                iconSize: 26,
-                onPressed: () => quickTake(context, d),
-                icon: const Icon(Icons.check_rounded),
-              )
-            else
-              const SizedBox(width: 8),
-          ]),
-            )),
-          ]),
+            ]),
+          ),
+          const SizedBox(width: 6),
+          _TakeButton(dose: d, closed: closed),
+        ]),
+      ),
+    );
+  }
+}
+
+class _TakeButton extends StatelessWidget {
+  final DoseView dose;
+  final bool closed;
+  const _TakeButton({required this.dose, required this.closed});
+
+  @override
+  Widget build(BuildContext context) {
+    if (closed) {
+      final taken = dose.status == DoseStatus.taken;
+      return SizedBox(
+        width: 48,
+        height: 48,
+        child: Center(
+          child: Icon(taken ? Icons.check_circle_rounded : AppColors.iconForStatus(dose.status),
+              size: 30, color: taken ? AppColors.success : context.tones.ink3),
+        ),
+      );
+    }
+    return Tooltip(
+      message: 'Registrar como tomado',
+      child: Material(
+        color: context.cs.primary,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => quickTake(context, dose),
+          child: SizedBox(width: 48, height: 48, child: Icon(Icons.check_rounded, color: context.cs.onPrimary, size: 26)),
         ),
       ),
     );
   }
 }
 
-/// Folha de ações de uma dose (também usada ao tocar numa notificação).
+/// Folha de ações de uma dose.
 Future<void> showDoseSheet(BuildContext context, DoseView d) async {
   final app = context.read<AppState>();
   final s = app.settings;
   await showModalBottomSheet(
     context: context,
-    showDragHandle: true,
     isScrollControlled: true,
     builder: (c) {
-      final cs = Theme.of(c).colorScheme;
-      Widget action(IconData i, String label, Future<void> Function() fn, {Color? color}) => ListTile(
-            leading: Icon(i, color: color ?? cs.primary),
+      Widget action(IconData i, String label, Future<void> Function() fn, {Color? color, String? sub}) => ListTile(
+            minVerticalPadding: 12,
+            leading: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: (color ?? c.cs.primary).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+              child: Icon(i, color: color ?? c.cs.primary, size: 22),
+            ),
             title: Text(label),
+            subtitle: sub == null ? null : Text(sub),
             onTap: () async {
               Navigator.pop(c);
               await fn();
             },
           );
       final open = d.status != DoseStatus.taken && d.status != DoseStatus.cancelled && d.status != DoseStatus.skipped;
+      final notes = [d.med.instructions, d.med.foodNote].whereType<String>().where((x) => x.trim().isNotEmpty).join('\n');
       return SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            ListTile(
-              leading: MedAvatar(d.med),
-              title: Text(d.record?.medName ?? d.med.displayName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-              subtitle: Text('${d.record?.doseDesc ?? d.med.doseDescription} • ${fmtDate(d.scheduledAt)} às ${fmtTime(d.scheduledAt)}'),
-              trailing: StatusChip(d.status),
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+              child: Row(children: [
+                MedAvatar(d.med, size: 56),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(d.record?.medName ?? d.med.displayName, style: c.tt.titleLarge),
+                    const SizedBox(height: 2),
+                    Text('${d.record?.doseDesc ?? d.med.doseDescription} • ${fmtWeekdayShort(d.scheduledAt)} ${fmtDate(d.scheduledAt).substring(0, 5)} às ${fmtTime(d.scheduledAt)}',
+                        style: c.tt.bodySmall),
+                    const SizedBox(height: 8),
+                    StatusChip(d.status),
+                  ]),
+                ),
+              ]),
             ),
-            if ((d.med.instructions ?? '').trim().isNotEmpty || (d.med.foodNote ?? '').trim().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Text([d.med.instructions, d.med.foodNote].whereType<String>().where((x) => x.trim().isNotEmpty).join('\n'),
-                    style: TextStyle(color: cs.onSurfaceVariant)),
+            if (notes.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: c.tones.surface2, borderRadius: BorderRadius.circular(14)),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.info_outline_rounded, size: 18, color: c.cs.primary),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(notes, style: c.tt.bodyMedium)),
+                ]),
               ),
             if (d.record != null)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Text('Registrado em ${fmtDateTime(parseDtKey(d.record!.actionAt))} • origem: ${d.record!.source}',
-                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                child: Text('Registrado em ${fmtDateTime(parseDtKey(d.record!.actionAt))} (${d.record!.source})', style: c.tt.bodySmall),
               ),
-            const Divider(),
             if (open) ...[
-              action(Icons.check_circle_rounded, 'Registrar como tomado agora', () => quickTake(context, d), color: AppColors.success),
-              action(Icons.edit_calendar_rounded, 'Tomei em outro horário…', () async {
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+                  onPressed: () {
+                    Navigator.pop(c);
+                    quickTake(context, d);
+                  },
+                  icon: const Icon(Icons.check_rounded),
+                  label: const Text('Tomei agora'),
+                ),
+              ),
+              action(Icons.edit_calendar_rounded, 'Tomei em outro horário', () async {
                 final t = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(d.scheduledAt));
                 if (t == null) return;
                 final at = DateTime(d.scheduledAt.year, d.scheduledAt.month, d.scheduledAt.day, t.hour, t.minute);
                 await app.takeDose(d.med.id!, d.scheduledAt, at: at);
                 if (context.mounted) showSnack(context, 'Registrado como tomado às ${fmtTime(at)}.');
               }),
-              for (final m in ({s.snoozeMinutes, 15, 30, 60}.toList()..sort()))
-                action(Icons.snooze_rounded, 'Adiar $m minutos', () async {
-                  final until = await app.snoozeDose(d.med.id!, d.scheduledAt, m);
-                  if (context.mounted) showSnack(context, 'Lembrete adiado para ${fmtTime(until)}.');
-                }, color: AppColors.pending),
-              action(Icons.do_not_disturb_on_outlined, 'Não tomei (confirmar)', () async {
+              action(Icons.snooze_rounded, 'Adiar', () async {
+                final m = await showModalBottomSheet<int>(
+                  context: context,
+                  builder: (c2) => SafeArea(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text('Lembrar de novo em…', style: c2.tt.titleMedium),
+                      const SizedBox(height: 8),
+                      for (final m in ({s.snoozeMinutes, 15, 30, 60, 120}.toList()..sort()))
+                        ListTile(
+                          leading: const Icon(Icons.schedule_rounded),
+                          title: Text(m < 60 ? '$m minutos' : (m == 60 ? '1 hora' : '${m ~/ 60} horas')),
+                          onTap: () => Navigator.pop(c2, m),
+                        ),
+                    ]),
+                  ),
+                );
+                if (m == null) return;
+                final until = await app.snoozeDose(d.med.id!, d.scheduledAt, m);
+                if (context.mounted) showSnack(context, 'Vou lembrar de novo às ${fmtTime(until)}.');
+              }, color: AppColors.pending, sub: 'O lembrete toca de novo depois'),
+              action(Icons.do_not_disturb_on_rounded, 'Não vou tomar', () async {
                 await app.skipDose(d.med.id!, d.scheduledAt);
                 if (context.mounted) {
-                  showSnack(context, 'Dose registrada como não tomada.', onUndo: () => app.undoDose(d.med.id!, d.scheduledAt));
+                  showSnack(context, 'Registrado como não tomado.', onUndo: () => app.undoDose(d.med.id!, d.scheduledAt));
                 }
-              }, color: AppColors.danger),
-              action(Icons.block_rounded, 'Cancelar esta dose', () async {
+              }, color: AppColors.danger, sub: 'Fica no histórico como "não tomado"'),
+              action(Icons.block_rounded, 'Cancelar só esta dose', () async {
                 await app.cancelDose(d.med.id!, d.scheduledAt);
                 if (context.mounted) {
                   showSnack(context, 'Dose cancelada.', onUndo: () => app.undoDose(d.med.id!, d.scheduledAt));
@@ -336,44 +712,4 @@ Future<void> showDoseSheet(BuildContext context, DoseView d) async {
       );
     },
   );
-}
-
-class LabeledValue extends StatelessWidget {
-  final String label;
-  final String value;
-  const LabeledValue(this.label, this.value, {super.key});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            flex: 2,
-            child: Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          ),
-          const SizedBox(width: 8),
-          Expanded(flex: 3, child: Text(value, style: const TextStyle(fontWeight: FontWeight.w600))),
-        ]),
-      );
-}
-
-/// Grade de indicadores em duas colunas que se ajusta à altura do conteúdo
-/// (não corta texto com fonte grande).
-class StatGrid extends StatelessWidget {
-  final List<Widget> children;
-  const StatGrid({super.key, required this.children});
-
-  @override
-  Widget build(BuildContext context) => Column(children: [
-        for (var i = 0; i < children.length; i += 2) ...[
-          if (i > 0) const SizedBox(height: 12),
-          IntrinsicHeight(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: children[i]),
-              const SizedBox(width: 12),
-              Expanded(child: i + 1 < children.length ? children[i + 1] : const SizedBox()),
-            ]),
-          ),
-        ],
-      ]);
 }

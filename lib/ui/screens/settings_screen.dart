@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/formatters.dart';
+import '../../core/theme.dart';
 import '../../data/settings.dart';
 import '../../state/app_state.dart';
 import '../widgets/common.dart';
 import 'backup_screen.dart';
-import 'notification_center_screen.dart';
 import 'privacy_screen.dart';
+import 'reliability_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -18,154 +19,171 @@ class SettingsScreen extends StatelessWidget {
     final s = app.settings;
     void set(AppSettings n, {bool resched = false}) => app.updateSettings(n, reschedule: resched);
 
-    Widget minutes(String title, int value, List<int> options, void Function(int) onChanged, {String suffix = 'min'}) => ListTile(
-          title: Text(title),
-          trailing: DropdownButton<int>(
-            value: options.contains(value) ? value : options.first,
-            underline: const SizedBox(),
-            items: [for (final o in options) DropdownMenuItem(value: o, child: Text(o == 0 ? 'Desligado' : '$o $suffix'))],
-            onChanged: (v) => onChanged(v!),
-          ),
-        );
+    Future<void> pick(String title, int value, List<int> options, String Function(int) label, void Function(int) onPick) async {
+      final v = await showModalBottomSheet<int>(
+        context: context,
+        builder: (c) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(title, style: c.tt.titleMedium),
+            const SizedBox(height: 6),
+            for (final o in options)
+              ListTile(
+                title: Text(label(o)),
+                trailing: o == value ? Icon(Icons.check_rounded, color: c.cs.primary) : null,
+                onTap: () => Navigator.pop(c, o),
+              ),
+          ]),
+        ),
+      );
+      if (v != null) onPick(v);
+    }
+
+    String min(int m) => m == 0 ? 'Desligado' : (m < 60 ? '$m min' : (m % 60 == 0 ? '${m ~/ 60} h' : '${m ~/ 60} h ${m % 60} min'));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Configurações')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 40), children: [
-        const SectionTitle('Aparência'),
-        Card(
-          child: Column(children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: SegmentedButton<ThemeMode>(
-                segments: const [
-                  ButtonSegment(value: ThemeMode.light, label: Text('Claro'), icon: Icon(Icons.light_mode_rounded)),
-                  ButtonSegment(value: ThemeMode.dark, label: Text('Escuro'), icon: Icon(Icons.dark_mode_rounded)),
-                  ButtonSegment(value: ThemeMode.system, label: Text('Auto'), icon: Icon(Icons.brightness_auto_rounded)),
-                ],
-                selected: {s.themeMode},
-                onSelectionChanged: (v) => set(s.copyWith(themeMode: v.first)),
+      appBar: AppBar(title: const Text('Ajustes')),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: [
+        const SectionTitle('Aparência', padding: EdgeInsets.fromLTRB(4, 8, 4, 10)),
+        Panel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SegmentedButton<ThemeMode>(
+              segments: const [
+                ButtonSegment(value: ThemeMode.light, label: Text('Claro'), icon: Icon(Icons.light_mode_rounded)),
+                ButtonSegment(value: ThemeMode.dark, label: Text('Escuro'), icon: Icon(Icons.dark_mode_rounded)),
+                ButtonSegment(value: ThemeMode.system, label: Text('Auto'), icon: Icon(Icons.brightness_auto_rounded)),
+              ],
+              selected: {s.themeMode},
+              showSelectedIcon: false,
+              onSelectionChanged: (v) => set(s.copyWith(themeMode: v.first)),
+            ),
+            const SizedBox(height: 16),
+            Row(children: [
+              Text('Tamanho do texto', style: context.tt.titleSmall),
+              const Spacer(),
+              Text('${(s.textScale * 100).round()}%', style: context.tt.titleSmall?.copyWith(color: context.cs.primary)),
+            ]),
+            Row(children: [
+              const Text('A', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+              Expanded(
+                child: Slider(
+                  value: s.textScale,
+                  min: 0.9,
+                  max: 1.5,
+                  divisions: 6,
+                  label: '${(s.textScale * 100).round()}%',
+                  onChanged: (v) => set(s.copyWith(textScale: v)),
+                ),
               ),
-            ),
-            ListTile(
-              title: const Text('Tamanho do texto'),
-              subtitle: Slider(
-                value: s.textScale,
-                min: 0.9,
-                max: 1.5,
-                divisions: 6,
-                label: '${(s.textScale * 100).round()}%',
-                onChanged: (v) => set(s.copyWith(textScale: v)),
-              ),
-              trailing: Text('${(s.textScale * 100).round()}%'),
-            ),
-            SwitchListTile(
-              value: s.reduceMotion,
-              onChanged: (v) => set(s.copyWith(reduceMotion: v)),
-              title: const Text('Reduzir animações'),
-            ),
+              const Text('A', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+            ]),
           ]),
         ),
-        const SectionTitle('Lembretes'),
-        Card(
-          child: Column(children: [
-            ListTile(
-              leading: const Icon(Icons.notifications_rounded),
-              title: const Text('Central de notificações e permissões'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationCenterScreen())),
-            ),
-            SwitchListTile(
-              value: s.vibration,
-              onChanged: (v) => set(s.copyWith(vibration: v), resched: true),
-              title: const Text('Vibração'),
-              subtitle: const Text('Som e toque: ajuste nas configurações de notificação do sistema'),
-            ),
-            minutes('"Lembrar em" (botão da notificação)', s.snoozeMinutes, const [5, 10, 15, 20, 30],
+        SettingsGroup(children: [
+          SwitchTile(
+            icon: Icons.motion_photos_off_outlined,
+            title: 'Reduzir animações',
+            value: s.reduceMotion,
+            onChanged: (v) => set(s.copyWith(reduceMotion: v)),
+          ),
+        ]),
+        SettingsGroup(title: 'Lembretes', children: [
+          SettingsTile(
+            icon: Icons.verified_user_rounded,
+            title: 'Garantia dos lembretes',
+            subtitle: 'Som de alarme, tela cheia, repetições e testes',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReliabilityScreen())),
+          ),
+          SettingsTile(
+            icon: Icons.snooze_rounded,
+            color: AppColors.pending,
+            title: 'Adiar curto',
+            subtitle: 'Botão "Em ${s.snoozeMinutes} min" da notificação',
+            onTap: () => pick('Adiar curto', s.snoozeMinutes, const [5, 10, 15, 20, 30], min,
                 (v) => set(s.copyWith(snoozeMinutes: v), resched: true)),
-            minutes('"Adiar" (botão da notificação)', s.postponeMinutes, const [15, 30, 45, 60, 90, 120],
+          ),
+          SettingsTile(
+            icon: Icons.more_time_rounded,
+            color: AppColors.pending,
+            title: 'Adiar longo',
+            subtitle: 'Botão "Adiar ${s.postponeMinutes} min" da notificação',
+            onTap: () => pick('Adiar longo', s.postponeMinutes, const [15, 30, 45, 60, 90, 120], min,
                 (v) => set(s.copyWith(postponeMinutes: v), resched: true)),
-            minutes('Repetir se não houver resposta a cada', s.repeatEveryMinutes, const [5, 10, 15, 20, 30],
-                (v) => set(s.copyWith(repeatEveryMinutes: v), resched: true)),
-            ListTile(
-              title: const Text('Quantidade de repetições'),
-              trailing: DropdownButton<int>(
-                value: s.maxRepeats.clamp(0, 3),
-                underline: const SizedBox(),
-                items: [for (var i = 0; i <= 3; i++) DropdownMenuItem(value: i, child: Text(i == 0 ? 'Nenhuma' : '$i'))],
-                onChanged: (v) => set(s.copyWith(maxRepeats: v), resched: true),
-              ),
-            ),
-            minutes('Aviso antecipado', s.advanceMinutes, const [0, 5, 10, 15, 30],
+          ),
+          SettingsTile(
+            icon: Icons.notifications_paused_outlined,
+            color: AppColors.info,
+            title: 'Aviso antecipado',
+            subtitle: s.advanceMinutes == 0 ? 'Desligado' : '${min(s.advanceMinutes)} antes de cada dose',
+            onTap: () => pick('Avisar antes da dose', s.advanceMinutes, const [0, 5, 10, 15, 30], min,
                 (v) => set(s.copyWith(advanceMinutes: v), resched: true)),
-            minutes('Considerar atrasada após', s.lateAfterMinutes, const [5, 10, 15, 30, 60],
-                (v) => set(s.copyWith(lateAfterMinutes: v))),
-            ListTile(
-              title: const Text('Marcar "não registrada" após'),
-              trailing: DropdownButton<int>(
-                value: const [60, 120, 240, 480, 720].contains(s.missedAfterMinutes) ? s.missedAfterMinutes : 240,
-                underline: const SizedBox(),
-                items: [for (final m in const [60, 120, 240, 480, 720]) DropdownMenuItem(value: m, child: Text('${m ~/ 60} h'))],
-                onChanged: (v) => set(s.copyWith(missedAfterMinutes: v)),
-              ),
+          ),
+          SwitchTile(
+            icon: Icons.wb_sunny_outlined,
+            color: AppColors.info,
+            title: 'Resumo diário',
+            subtitle: s.dailySummary ? 'Todos os dias às ${s.dailySummaryTime}' : 'Desligado',
+            value: s.dailySummary,
+            onChanged: (v) async {
+              if (v) {
+                final (h, m) = parseHm(s.dailySummaryTime);
+                final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: h, minute: m), helpText: 'Horário do resumo');
+                set(s.copyWith(dailySummary: true, dailySummaryTime: t == null ? null : hm(t.hour, t.minute)), resched: true);
+              } else {
+                set(s.copyWith(dailySummary: false), resched: true);
+              }
+            },
+          ),
+        ]),
+        SettingsGroup(title: 'Situação das doses', children: [
+          SettingsTile(
+            icon: Icons.error_outline_rounded,
+            color: AppColors.pending,
+            title: 'Marcar como atrasada após',
+            subtitle: min(s.lateAfterMinutes),
+            onTap: () => pick('Atrasada após', s.lateAfterMinutes, const [5, 10, 15, 30, 60], min, (v) => set(s.copyWith(lateAfterMinutes: v))),
+          ),
+          SettingsTile(
+            icon: Icons.help_outline_rounded,
+            color: AppColors.danger,
+            title: 'Marcar "sem registro" após',
+            subtitle: min(s.missedAfterMinutes),
+            onTap: () => pick('Sem registro após', s.missedAfterMinutes, const [60, 120, 240, 480, 720], min,
+                (v) => set(s.copyWith(missedAfterMinutes: v))),
+          ),
+        ]),
+        SettingsGroup(title: 'Dados', children: [
+          SettingsTile(
+            icon: Icons.shield_outlined,
+            title: 'Privacidade',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PrivacyScreen())),
+          ),
+          SettingsTile(
+            icon: Icons.backup_outlined,
+            title: 'Backup e restauração',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupScreen())),
+          ),
+          if (!s.demoData)
+            SettingsTile(
+              icon: Icons.science_outlined,
+              color: const Color(0xFF7C5CD6),
+              title: 'Ver com dados de exemplo',
+              subtitle: 'Cria um perfil "Demonstração" separado',
+              onTap: () async {
+                await app.loadDemo();
+                if (context.mounted) showSnack(context, 'Perfil de demonstração criado e ativado.');
+              },
+            )
+          else
+            SettingsTile(
+              icon: Icons.cleaning_services_outlined,
+              color: const Color(0xFF7C5CD6),
+              title: 'Remover dados de exemplo',
+              onTap: () async {
+                await app.removeDemo();
+                if (context.mounted) showSnack(context, 'Dados de demonstração removidos.');
+              },
             ),
-            SwitchListTile(
-              value: s.dailySummary,
-              onChanged: (v) => set(s.copyWith(dailySummary: v), resched: true),
-              title: const Text('Resumo diário'),
-              subtitle: Text('Todos os dias às ${s.dailySummaryTime}'),
-              secondary: IconButton(
-                tooltip: 'Alterar horário do resumo',
-                icon: const Icon(Icons.schedule_rounded),
-                onPressed: () async {
-                  final (h, m) = parseHm(s.dailySummaryTime);
-                  final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: h, minute: m));
-                  if (t != null) set(s.copyWith(dailySummaryTime: hm(t.hour, t.minute)), resched: true);
-                },
-              ),
-            ),
-          ]),
-        ),
-        const SectionTitle('Dados'),
-        Card(
-          child: Column(children: [
-            ListTile(
-              leading: const Icon(Icons.shield_outlined),
-              title: const Text('Privacidade e segurança'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PrivacyScreen())),
-            ),
-            ListTile(
-              leading: const Icon(Icons.backup_outlined),
-              title: const Text('Backup e restauração'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackupScreen())),
-            ),
-            if (!s.demoData)
-              ListTile(
-                leading: const Icon(Icons.science_outlined),
-                title: const Text('Carregar dados de demonstração'),
-                subtitle: const Text('Cria um perfil "Demonstração" separado'),
-                onTap: () async {
-                  await app.loadDemo();
-                  if (context.mounted) showSnack(context, 'Perfil de demonstração criado e ativado.');
-                },
-              )
-            else
-              ListTile(
-                leading: const Icon(Icons.cleaning_services_outlined),
-                title: const Text('Remover dados de demonstração'),
-                onTap: () async {
-                  await app.removeDemo();
-                  if (context.mounted) showSnack(context, 'Dados de demonstração removidos.');
-                },
-              ),
-          ]),
-        ),
-        const SizedBox(height: 20),
-        Center(
-          child: Text('Meu Remédio 1.0 • Não substitui orientação profissional.',
-              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ),
+        ]),
       ]),
     );
   }

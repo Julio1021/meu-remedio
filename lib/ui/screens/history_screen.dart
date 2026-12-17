@@ -17,18 +17,24 @@ class HistoryScreen extends StatelessWidget {
   Widget build(BuildContext context) => DefaultTabController(
         length: 2,
         child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Histórico'),
-            actions: [
-              TextButton.icon(
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReportsScreen())),
-                icon: const Icon(Icons.bar_chart_rounded),
-                label: const Text('Relatórios'),
-              ),
-            ],
-            bottom: const TabBar(tabs: [Tab(text: 'Calendário'), Tab(text: 'Registros')]),
+          body: SafeArea(
+            bottom: false,
+            child: Column(children: [
+              PageTitle('Histórico', actions: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReportsScreen())),
+                    icon: const Icon(Icons.bar_chart_rounded, size: 20),
+                    label: const Text('Relatórios'),
+                  ),
+                ),
+              ]),
+              const TabBar(tabs: [Tab(text: 'Calendário'), Tab(text: 'Registros')]),
+              const Expanded(child: TabBarView(children: [CalendarView(), RecordsView()])),
+            ]),
           ),
-          body: const TabBarView(children: [CalendarView(), RecordsView()]),
         ),
       );
 }
@@ -71,7 +77,12 @@ class _CalendarViewState extends State<CalendarView> {
         final sel = _selected;
         final selDoses = sel == null ? const <DoseView>[] : (byDay[sel] ?? const <DoseView>[]);
 
-        return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 40), children: [
+        final past = doses.where((d) => !d.scheduledAt.isAfter(now)).toList();
+        final st = AdherenceStats.from(past);
+        return ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 40), children: [
+          Panel(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 14),
+            child: Column(children: [
           Row(children: [
             IconButton(
               tooltip: 'Mês anterior',
@@ -80,7 +91,7 @@ class _CalendarViewState extends State<CalendarView> {
             ),
             Expanded(
               child: Text('$monthName ${first.year}',
-                  textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  textAlign: TextAlign.center, style: context.tt.titleMedium),
             ),
             IconButton(
               tooltip: 'Próximo mês',
@@ -91,7 +102,7 @@ class _CalendarViewState extends State<CalendarView> {
           const SizedBox(height: 8),
           Row(children: [
             for (final l in weekdayLetters)
-              Expanded(child: Center(child: Text(l, style: TextStyle(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600)))),
+              Expanded(child: Center(child: Text(l, style: context.tt.labelMedium?.copyWith(color: context.tones.ink3)))),
           ]),
           const SizedBox(height: 6),
           for (var r = 0; r < rows; r++)
@@ -100,16 +111,42 @@ class _CalendarViewState extends State<CalendarView> {
                 Expanded(child: _cell(context, r * 7 + col - lead + 1, daysInMonth, byDay, now)),
             ]),
           const SizedBox(height: 12),
-          Wrap(spacing: 14, runSpacing: 6, children: const [
-            _Legend(AppColors.success, 'Tudo tomado'),
-            _Legend(AppColors.pending, 'Pendente/adiado'),
-            _Legend(AppColors.danger, 'Não registrado / não tomado'),
-            _Legend(AppColors.neutral, 'Sem doses / futuro'),
-          ]),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Wrap(spacing: 14, runSpacing: 6, children: const [
+              _Legend(AppColors.success, 'Tudo tomado'),
+              _Legend(AppColors.pending, 'Em aberto'),
+              _Legend(AppColors.danger, 'Faltou dose'),
+            ]),
+          ),
+            ]),
+          ),
+          if (st.adherence != null) ...[
+            const SizedBox(height: 10),
+            Panel(
+              child: Row(children: [
+                ProgressRing(
+                  value: st.adherence!,
+                  size: 52,
+                  stroke: 6,
+                  color: AppColors.success,
+                  track: context.tones.surface2,
+                  child: Text('${(st.adherence! * 100).round()}%', style: context.tt.labelMedium),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('$monthName até agora', style: context.tt.titleSmall),
+                    Text('${st.taken} tomadas • ${st.skipped} não tomadas • ${st.missed} sem registro', style: context.tt.bodySmall),
+                  ]),
+                ),
+              ]),
+            ),
+          ],
           if (sel != null) ...[
             SectionTitle(fmtLongDate(sel)),
             if (selDoses.isEmpty)
-              Text('Sem administração programada.', style: TextStyle(color: cs.onSurfaceVariant))
+              Panel(child: Text('Sem doses programadas neste dia.', style: TextStyle(color: cs.onSurfaceVariant)))
             else
               for (final d in selDoses) Padding(padding: const EdgeInsets.only(bottom: 8), child: DoseTile(d)),
           ],
@@ -147,26 +184,24 @@ class _CalendarViewState extends State<CalendarView> {
         borderRadius: BorderRadius.circular(14),
         onTap: () => setState(() => _selected = d),
         child: Container(
-          height: 52,
-          margin: const EdgeInsets.all(2),
+          height: 46,
+          margin: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: sel ? cs.primary.withValues(alpha: 0.12) : null,
+            color: sel
+                ? cs.primary
+                : (mark == DayMark.none || mark == DayMark.future ? null : color.withValues(alpha: context.isDark ? 0.24 : 0.14)),
             borderRadius: BorderRadius.circular(14),
-            border: isToday ? Border.all(color: cs.primary, width: 1.5) : null,
+            border: isToday && !sel ? Border.all(color: cs.primary, width: 2) : null,
           ),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text('$day', style: TextStyle(fontWeight: isToday ? FontWeight.w800 : FontWeight.w500)),
-            const SizedBox(height: 4),
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: mark == DayMark.none ? Colors.transparent : color,
-                shape: BoxShape.circle,
-                border: mark == DayMark.future ? Border.all(color: color) : null,
-              ),
-            ),
-          ]),
+          alignment: Alignment.center,
+          child: Text('$day',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+                color: sel
+                    ? cs.onPrimary
+                    : (mark == DayMark.none || mark == DayMark.future ? context.tones.ink2 : color),
+              )),
         ),
       ),
     );
@@ -182,7 +217,7 @@ class _Legend extends StatelessWidget {
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
         Container(width: 10, height: 10, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
         const SizedBox(width: 6),
-        Text(t, style: const TextStyle(fontSize: 12)),
+        Text(t, style: context.tt.bodySmall),
       ]);
 }
 

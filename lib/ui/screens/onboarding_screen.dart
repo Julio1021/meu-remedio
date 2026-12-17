@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/theme.dart';
 import '../../data/models.dart';
+import '../../services/system_bridge.dart';
 import '../../state/app_state.dart';
-import 'permissions_screen.dart';
+import '../widgets/common.dart';
+import 'reliability_screen.dart';
 
+/// Primeiro uso: boas-vindas, nome e preparação do aparelho para os alarmes.
 class OnboardingFlow extends StatefulWidget {
   const OnboardingFlow({super.key});
 
@@ -12,49 +16,47 @@ class OnboardingFlow extends StatefulWidget {
   State<OnboardingFlow> createState() => _OnboardingFlowState();
 }
 
-class _OnboardingFlowState extends State<OnboardingFlow> {
+class _OnboardingFlowState extends State<OnboardingFlow> with WidgetsBindingObserver {
   final _pc = PageController();
   int _page = 0;
   final _name = TextEditingController();
   bool _demo = false;
   bool _saving = false;
 
-  static const _intro = [
-    (Icons.notifications_active_rounded, 'Lembretes que funcionam',
-        'Receba o aviso no horário certo e registre a dose direto na notificação, sem abrir o app.'),
-    (Icons.fact_check_rounded, 'Tudo registrado',
-        'Veja o que foi tomado, adiado ou ficou sem registro. Histórico, calendário e relatórios em PDF.'),
-    (Icons.inventory_2_rounded, 'Estoque sob controle',
-        'Saiba quantas unidades restam e quando será preciso comprar mais. Funciona sem internet.'),
-  ];
-
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final app = context.read<AppState>();
     if (app.activeProfile != null) _name.text = app.activeProfile!.name;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pc.dispose();
     _name.dispose();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _page == 2) context.read<AppState>().checkReliability();
+  }
+
   void _go(int p) {
-    final app = context.read<AppState>();
-    if (app.settings.reduceMotion) {
+    FocusScope.of(context).unfocus();
+    if (context.read<AppState>().settings.reduceMotion) {
       _pc.jumpToPage(p);
     } else {
-      _pc.animateToPage(p, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+      _pc.animateToPage(p, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
     }
   }
 
   Future<void> _saveProfile() async {
     final n = _name.text.trim();
     if (n.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Informe como devemos chamar você.')));
+      showSnack(context, 'Escreva como podemos chamar você.');
       return;
     }
     setState(() => _saving = true);
@@ -70,14 +72,23 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       await app.loadDemo();
       await app.switchProfile(mine);
     }
+    if (!mounted) return;
     setState(() => _saving = false);
-    _go(_intro.length + 1);
+    await app.checkReliability();
+    _go(2);
+  }
+
+  /// Pede tudo em sequência: notificações, alarmes exatos e bateria.
+  Future<void> _allowAll() async {
+    final app = context.read<AppState>();
+    await app.requestPermissions();
+    final r = await app.checkReliability();
+    if (r != null && !r.batteryUnrestricted) await SystemBridge.requestIgnoreBatteryOptimizations();
   }
 
   Future<void> _finish() async {
     final app = context.read<AppState>();
-    // Garante o pedido de permissão mesmo se o botão não foi tocado.
-    if (!(app.permissions?.notificationsEnabled ?? false)) {
+    if (!(app.reliability?.notifications ?? false)) {
       try {
         await app.requestPermissions();
       } catch (_) {}
@@ -87,22 +98,22 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final total = _intro.length + 2;
+    final app = context.watch<AppState>();
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+            padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
             child: Row(children: [
-              for (var i = 0; i < total; i++)
+              for (var i = 0; i < 3; i++)
                 Expanded(
-                  child: Container(
-                    height: 4,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    height: 6,
                     margin: const EdgeInsets.symmetric(horizontal: 3),
                     decoration: BoxDecoration(
-                      color: i <= _page ? cs.primary : cs.outlineVariant,
-                      borderRadius: BorderRadius.circular(4),
+                      color: i <= _page ? context.cs.primary : context.tones.line,
+                      borderRadius: BorderRadius.circular(6),
                     ),
                   ),
                 ),
@@ -114,70 +125,54 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               physics: const NeverScrollableScrollPhysics(),
               onPageChanged: (p) => setState(() => _page = p),
               children: [
-                for (final (icon, title, text) in _intro)
-                  Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Container(
-                        padding: const EdgeInsets.all(32),
-                        decoration: BoxDecoration(color: cs.primary.withValues(alpha: 0.1), shape: BoxShape.circle),
-                        child: Icon(icon, size: 72, color: cs.primary),
-                      ),
-                      const SizedBox(height: 36),
-                      Text(title,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 14),
-                      Text(text, textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: cs.onSurfaceVariant, height: 1.4)),
-                    ]),
+                _welcome(context),
+                _profile(context),
+                ListView(padding: const EdgeInsets.fromLTRB(20, 24, 20, 24), children: [
+                  Text('Para o alarme\nnunca falhar', style: context.tt.headlineLarge),
+                  const SizedBox(height: 10),
+                  Text(
+                    'O Android economiza bateria bloqueando avisos. Libere os itens abaixo e o lembrete toca no horário certo, '
+                    'mesmo com o app fechado e a tela bloqueada.',
+                    style: context.tt.bodyLarge?.copyWith(color: context.tones.ink2),
                   ),
-                ListView(padding: const EdgeInsets.all(28), children: [
-                  const SizedBox(height: 24),
-                  Text('Como podemos chamar você?',
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 8),
-                  Text('Este será o seu perfil. Depois você pode adicionar familiares.',
-                      style: TextStyle(color: cs.onSurfaceVariant)),
-                  const SizedBox(height: 24),
-                  TextField(
-                    controller: _name,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(labelText: 'Seu nome', prefixIcon: Icon(Icons.person_rounded)),
-                  ),
+                  const SizedBox(height: 20),
+                  ReliabilityChecklist(report: app.reliability),
                   const SizedBox(height: 16),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _demo,
-                    onChanged: (v) => setState(() => _demo = v),
-                    title: const Text('Incluir perfil de demonstração'),
-                    subtitle: const Text('Dados fictícios em um perfil separado, para conhecer o app. Podem ser removidos depois.'),
-                  ),
+                  if (!(app.reliability?.allGood ?? false))
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: AppColors.coral),
+                      onPressed: _allowAll,
+                      icon: const Icon(Icons.lock_open_rounded),
+                      label: const Text('Permitir tudo'),
+                    ),
                 ]),
-                const PermissionsBody(),
               ],
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
             child: Row(children: [
               if (_page > 0)
                 TextButton(onPressed: () => _go(_page - 1), child: const Text('Voltar'))
               else
-                TextButton(onPressed: () => _go(_intro.length), child: const Text('Pular')),
+                const SizedBox(),
               const Spacer(),
-              FilledButton(
-                onPressed: _saving
-                    ? null
-                    : () {
-                        if (_page < _intro.length) {
-                          _go(_page + 1);
-                        } else if (_page == _intro.length) {
-                          _saveProfile();
-                        } else {
-                          _finish();
-                        }
-                      },
-                child: Text(_page == total - 1 ? 'Começar' : 'Continuar'),
+              SizedBox(
+                width: 190,
+                child: FilledButton(
+                  onPressed: _saving
+                      ? null
+                      : () {
+                          if (_page == 0) {
+                            _go(1);
+                          } else if (_page == 1) {
+                            _saveProfile();
+                          } else {
+                            _finish();
+                          }
+                        },
+                  child: Text(_page == 2 ? 'Começar' : 'Continuar'),
+                ),
               ),
             ]),
           ),
@@ -185,4 +180,78 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       ),
     );
   }
+
+  Widget _welcome(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(24, 32, 24, 24), children: [
+        Container(
+          width: 96,
+          height: 96,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(gradient: AppColors.heroGradient, borderRadius: BorderRadius.circular(30)),
+          child: const Icon(Icons.medication_rounded, size: 54, color: Colors.white),
+        ),
+        const SizedBox(height: 28),
+        Text('Cada dose,\nno horário certo.', style: context.tt.headlineLarge?.copyWith(fontSize: 34)),
+        const SizedBox(height: 12),
+        Text('Um alarme de remédios simples, que funciona sem internet.',
+            style: context.tt.bodyLarge?.copyWith(color: context.tones.ink2)),
+        const SizedBox(height: 28),
+        const _Feature(Icons.alarm_rounded, 'Alarme de verdade', 'Toca mesmo no silencioso e aparece na tela bloqueada.'),
+        const _Feature(Icons.touch_app_rounded, 'Um toque para registrar', 'Responda "Tomei" direto no aviso, sem abrir o app.'),
+        const _Feature(Icons.insights_rounded, 'Histórico e estoque', 'Veja o que foi tomado e saiba quando comprar mais.'),
+      ]);
+
+  Widget _profile(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(20, 24, 20, 24), children: [
+        Text('Como podemos\nchamar você?', style: context.tt.headlineLarge),
+        const SizedBox(height: 10),
+        Text('Depois você pode adicionar familiares, cada um com seus remédios e alarmes.',
+            style: context.tt.bodyLarge?.copyWith(color: context.tones.ink2)),
+        const SizedBox(height: 24),
+        TextField(
+          controller: _name,
+          textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _saveProfile(),
+          style: context.tt.titleMedium,
+          decoration: const InputDecoration(labelText: 'Seu nome', prefixIcon: Icon(Icons.person_rounded)),
+        ),
+        const SizedBox(height: 16),
+        SettingsGroup(children: [
+          SwitchTile(
+            icon: Icons.science_outlined,
+            color: const Color(0xFF7C5CD6),
+            title: 'Incluir dados de exemplo',
+            subtitle: 'Num perfil separado, para conhecer o app',
+            value: _demo,
+            onChanged: (v) => setState(() => _demo = v),
+          ),
+        ]),
+      ]);
+}
+
+class _Feature extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String text;
+  const _Feature(this.icon, this.title, this.text);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 18),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(color: context.tones.primarySoft, borderRadius: BorderRadius.circular(16)),
+            child: Icon(icon, color: context.cs.primary, size: 26),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: context.tt.titleMedium),
+              const SizedBox(height: 2),
+              Text(text, style: context.tt.bodyMedium?.copyWith(color: context.tones.ink2)),
+            ]),
+          ),
+        ]),
+      );
 }
