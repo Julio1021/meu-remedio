@@ -413,7 +413,18 @@ class AnimatedPhrase extends StatelessWidget {
     return Text.rich(
       TextSpan(children: [
         TextSpan(text: text.substring(0, shown), style: style),
-        TextSpan(text: '▍', style: style.copyWith(color: cursorOn ? accent : Colors.transparent, shadows: const [])),
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Container(
+            width: 3,
+            height: (style.fontSize ?? 28) * 0.95,
+            margin: const EdgeInsets.symmetric(horizontal: 2),
+            decoration: BoxDecoration(
+              color: cursorOn ? accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
         // O restante fica invisível para o texto não "pular" de linha.
         TextSpan(text: text.substring(shown), style: style.copyWith(color: Colors.transparent, shadows: const [])),
       ]),
