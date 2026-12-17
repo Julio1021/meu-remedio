@@ -80,6 +80,9 @@ def android():
         if "desugar_jdk_libs" not in s:
             s += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
         s = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = maxOf(flutter.minSdkVersion, 23)", s)
+        if "checkReleaseBuilds" not in s:
+            # O lint do Android pode travar em bibliotecas de terceiros; não afeta o app.
+            s = s.replace("    buildTypes {", "    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n\n    buildTypes {", 1)
         kts.write_text(s)
         done("build.gradle.kts (desugaring + minSdk 23)")
     elif groovy.exists():

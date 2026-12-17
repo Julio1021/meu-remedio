@@ -19,8 +19,9 @@ class AutoTest {
         await app.switchProfile(p);
       }
       await app.updateSettings(app.settings.copyWith(onboardingDone: true));
-      final perm = await app.notifications.permissionState();
-      log('permissoes notif=${perm.notificationsEnabled} exato=${perm.exactAlarmsAllowed}');
+      final r = await app.checkReliability();
+      log('notif=${r?.notifications} exato=${r?.exactAlarms} bateria=${r?.batteryUnrestricted} '
+          'telaCheia=${r?.fullScreenAllowed} fabricante=${r?.manufacturer}');
       final now = DateTime.now();
       final t = now.add(const Duration(minutes: 2));
       await app.addMedication(
@@ -28,14 +29,11 @@ class AutoTest {
         Schedule(medicationId: 0, times: [hm(t.hour, t.minute)], startDate: dateKey(now), effectiveFrom: '${dateKey(now)}T00:00'),
       );
       log('remedio criado para ${hm(t.hour, t.minute)}');
-      await app.notifications.showTest();
-      log('showTest ok');
       final at = await app.notifications.scheduleTest(app.settings, minutes: 1);
-      log('scheduleTest para ${fmtTime(at)}');
-      await app.notifications.rescheduleAll();
+      log('teste agendado para ${fmtTime(at)}');
       final pend = await app.notifications.pending();
       log('pendentes=${pend.length} agendados=${app.notifications.lastScheduledCount}');
-      for (final p in pend.take(10)) {
+      for (final p in pend.take(8)) {
         log('  id=${p.id} titulo=${p.title}');
       }
       log('ultimoErro=${app.notifications.lastError}');

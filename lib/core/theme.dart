@@ -258,12 +258,12 @@ ThemeData buildTheme(Brightness brightness) {
       checkmarkColor: scheme.onPrimary,
       showCheckmark: false,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-      labelStyle: WidgetStateTextStyle.resolveWith((st) => TextStyle(
-            fontFamily: appFont,
-            fontWeight: FontWeight.w700,
-            fontSize: 14,
-            color: st.contains(WidgetState.selected) ? scheme.onPrimary : ink,
-          )),
+      labelStyle: TextStyle(
+        fontFamily: appFont,
+        fontWeight: FontWeight.w700,
+        fontSize: 14,
+        color: WidgetStateColor.resolveWith((st) => st.contains(WidgetState.selected) ? scheme.onPrimary : ink),
+      ),
       side: WidgetStateBorderSide.resolveWith(
           (st) => BorderSide(color: st.contains(WidgetState.selected) ? scheme.primary : tones.line, width: 1.5)),
       backgroundColor: scheme.surface,

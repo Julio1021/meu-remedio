@@ -343,18 +343,22 @@ class _NowCard extends StatelessWidget {
               ? const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF8A4A00), Color(0xFFD27E05)])
               : AppColors.heroGradient,
           borderRadius: BorderRadius.circular(28),
-          boxShadow: [BoxShadow(color: context.tones.shadow, blurRadius: 24, offset: const Offset(0, 10))],
         ),
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)),
-              child: Text(label,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11.5, letterSpacing: 1)),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)),
+                  child: Text(label,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11.5, letterSpacing: 1)),
+                ),
+              ),
             ),
-            const Spacer(),
+            const SizedBox(width: 10),
             Text(fmtTime(first.scheduledAt),
                 style: const TextStyle(
                   color: Colors.white,

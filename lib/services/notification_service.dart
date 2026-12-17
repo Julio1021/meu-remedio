@@ -42,10 +42,16 @@ class DosePayload {
 
   String encode() => jsonEncode({'t': 'dose', 'm': medId, 's': dtKey(scheduledAt)});
 
+  /// Lembrete de teste (não pertence a nenhum remédio).
+  bool get isTest => medId == testMedId;
+  static const testMedId = -1;
+  static final test = DosePayload(testMedId, DateTime(2000));
+
   static DosePayload? decode(String? s) {
     if (s == null || s.isEmpty) return null;
     try {
       final m = jsonDecode(s) as Map<String, dynamic>;
+      if (m['t'] == 'teste') return DosePayload(testMedId, DateTime.now());
       if (m['t'] != 'dose') return null;
       return DosePayload(m['m'] as int, parseDtKey(m['s'] as String));
     } catch (_) {
@@ -270,7 +276,7 @@ class NotificationService {
     final p = DosePayload.decode(r.payload);
     if (p == null) return;
     final action = r.actionId ?? '';
-    if (action.isEmpty) {
+    if (action.isEmpty || p.isTest) {
       taps.add(p);
       return;
     }
@@ -432,7 +438,8 @@ class NotificationService {
     final at = DateTime.now().add(Duration(minutes: minutes));
     final fake = Medication(id: 0, profileId: 0, name: 'Teste de lembrete', doseQty: 1, color: 0xFF0E7C66);
     final body = 'Se você está vendo isto com o app fechado, os lembretes estão funcionando.';
-    await _zoned(testId, at, 'Teste: hora do remédio', body, _doseDetails(fake, s, body, actions: false));
+    await _zoned(testId, at, 'Teste: hora do remédio', body, _doseDetails(fake, s, body, actions: false),
+        payload: jsonEncode({'t': 'teste'}));
     return at;
   }
 

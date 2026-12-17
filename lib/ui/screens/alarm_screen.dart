@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/formatters.dart';
 import '../../core/theme.dart';
+import '../../data/models.dart';
 import '../../domain/schedule_engine.dart';
 import '../../services/notification_service.dart';
 import '../../services/system_bridge.dart';
@@ -54,6 +55,20 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
   Future<void> _load() async {
     final app = context.read<AppState>();
     final p = widget.payload;
+    if (p.isTest) {
+      setState(() {
+        _doses = [
+          DoseView(
+            med: Medication(id: DosePayload.testMedId, profileId: 0, name: 'Teste de lembrete', color: 0xFF0E7C66),
+            scheduledAt: DateTime.now(),
+            record: null,
+            status: DoseStatus.next,
+          ),
+        ];
+        _loading = false;
+      });
+      return;
+    }
     final med = await app.db.medication(p.medId);
     if (med == null) {
       if (mounted) setState(() => _loading = false);
@@ -104,6 +119,7 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
 
   Future<void> _takeAll() async {
     if (_busy) return;
+    if (widget.payload.isTest) return _finish(_Done.taken, 'O alarme funciona!');
     setState(() => _busy = true);
     final app = context.read<AppState>();
     final open = _open;
@@ -230,9 +246,10 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
                                 ),
                                 onPressed: _busy ? null : _takeAll,
                                 icon: const Icon(Icons.check_rounded, size: 30),
-                                label: Text(open.length > 1 ? 'Tomei as ${open.length}' : 'Tomei'),
+                                label: Text(widget.payload.isTest ? 'Funcionou!' : (open.length > 1 ? 'Tomei as ${open.length}' : 'Tomei')),
                               ),
                             ),
+                            if (!widget.payload.isTest) ...[
                             const SizedBox(height: 10),
                             Row(children: [
                               Expanded(child: _GhostButton(label: 'Adiar ${context.read<AppState>().settings.snoozeMinutes} min', icon: Icons.snooze_rounded, onTap: _busy ? null : () => _snooze(context.read<AppState>().settings.snoozeMinutes))),
@@ -244,6 +261,7 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
                               child: Text('Não vou tomar agora',
                                   style: TextStyle(fontFamily: appFont, color: Colors.white.withValues(alpha: 0.8), fontWeight: FontWeight.w700)),
                             ),
+                            ],
                           ]),
                         )
                       else if (!_loading)
