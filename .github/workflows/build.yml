@@ -2,14 +2,15 @@ name: Compilar app
 
 on:
   push:
-    branches: [main]
+    # main publica a versão "ultima"; ramos melhorias-* publicam só um APK de teste.
+    branches: [main, "melhorias-**"]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: compilar
+  group: compilar-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -65,14 +66,16 @@ jobs:
           flutter test --update-goldens --dart-define=PRINTS=true --dart-define=FLUTTER_ROOT="$FLUTTER_ROOT" test/prints_test.dart || echo "prints com falha"
           ls -la test/prints || true
 
-      - name: Guardar prints na branch "saida"
+      - name: Guardar prints na branch "saida" (ou "saida-teste" fora do main)
         run: |
+          DEST=saida
+          [ "$GITHUB_REF_NAME" = "main" ] || DEST=saida-teste
           mkdir -p /tmp/saida && cp test/prints/*.png /tmp/saida/ 2>/dev/null || true
           cd /tmp/saida
-          git init -q -b saida
+          git init -q -b "$DEST"
           git -c user.name="github-actions" -c user.email="actions@github.com" add -A
-          git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "Prints do build ${{ github.run_number }}" --allow-empty
-          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" saida
+          git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "Prints do build ${{ github.run_number }} ($GITHUB_REF_NAME)" --allow-empty
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" "$DEST"
 
       - name: Número da versão
         id: ver
@@ -85,6 +88,7 @@ jobs:
         run: |
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
           "$AAPT" dump resources build/app/outputs/flutter-apk/app-release.apk | grep -E "drawable/ic_stat_pill" || echo "ATENCAO: ic_stat_pill nao encontrado"
+          "$AAPT" dump resources build/app/outputs/flutter-apk/app-release.apk | grep -E "raw/mr_(lembrete|aviso)" || { echo "::error::Sons do Meu Remédio fora do APK"; exit 1; }
           "$AAPT" dump xmltree --file AndroidManifest.xml build/app/outputs/flutter-apk/app-release.apk | grep -E "permission|receiver|dexterous" | head -40
 
       - name: Guardar APK
@@ -94,6 +98,7 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
 
       - name: Publicar a versão para baixar no celular
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -107,3 +112,19 @@ jobs:
           done
           gh release view ultima > /dev/null
 
+
+      - name: Publicar APK de teste (ramos fora do main)
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk meu-remedio.apk
+          gh release delete teste -y --cleanup-tag 2>/dev/null || true
+          for n in 1 2 3 4 5 6; do
+            gh release create teste meu-remedio.apk --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Versão de teste (build ${{ steps.ver.outputs.n }}, ramo ${GITHUB_REF_NAME})" \
+              --notes "APK de teste, assinado com a mesma chave: instala por cima da versão atual sem perder os dados. Gerado a partir do commit ${GITHUB_SHA::7} do ramo ${GITHUB_REF_NAME}." && break
+            echo "Tag ainda sendo removida; tentando de novo ($n)"; sleep 10
+            gh release delete teste -y --cleanup-tag 2>/dev/null || true
+          done
+          gh release view teste > /dev/null

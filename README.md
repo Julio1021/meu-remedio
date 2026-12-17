@@ -50,6 +50,24 @@ As versões publicadas são assinadas com a chave guardada nos Secrets do reposi
 apagar os dados. Guarde uma cópia da chave e da senha fora do GitHub: os Secrets não podem ser lidos
 de volta, e sem a chave não é possível atualizar o app já instalado.
 
+## Som próprio, frases e reflexões
+
+- **Som do Meu Remédio**: sino original de três notas, sintetizado por `tool/gerar_sons.py`
+  (`mr_lembrete.ogg` para lembretes e `mr_aviso.ogg` para alarmes e avisos). Os arquivos ficam em
+  `platform/android/res/raw/` e são copiados para o app por `tool/setup_platforms.py`. Os canais de
+  notificação têm ids próprios (v3), porque o Android não deixa mudar o som de um canal já criado.
+  Em *Ajustes > Som do Meu Remédio* dá para ouvir o som ou voltar ao som padrão do aparelho.
+- **Frases ao confirmar**: tela de comemoração com layout editorial (fonte serifada Lora, licença OFL,
+  em `assets/fonts_serif/`).
+- **Reflexão do dia**: 152 textos originais em `lib/data/reflections.dart`, em 8 temas. A mesma reflexão
+  vale o dia inteiro e nenhuma se repete antes de todas aparecerem. Abre pela tela Hoje ou pela
+  comemoração; pode ser desligada em *Ajustes > Reflexão do dia*.
+
+## Versão de teste
+
+Um push em ramo `melhorias-*` compila o APK com a mesma chave e publica só na release **teste**
+(pré-lançamento), sem tocar na release **ultima**. Os prints desse build vão para o ramo `saida-teste`.
+
 ## 3. Testes automatizados
 
 ```bash
@@ -60,6 +78,8 @@ flutter test
 - `test/dose_service_test.dart` — registro de doses no SQLite (em memória): desconto de estoque,
   **prevenção de duplicidade** (notificação + app), desfazer, adiar, alteração de horários preservando
   histórico, pausar/retomar, adesão, backup/restauração e parâmetros de uso eventual.
+- `test/reflections_test.dart` — reflexões únicas, troca diária sem repetição e frases sem sugestão de comida ou bebida.
+- `test/correcoes_test.dart` — registro em outro horário perto da meia-noite e marcação do dia de hoje no calendário.
 
 ## 4. Arquitetura
 
@@ -127,8 +147,8 @@ Remova em *Configurações > Remover dados de demonstração*.
   autenticação e consentimento; nesta versão o cuidador acompanha por perfis no mesmo aparelho ou por
   relatórios PDF enviados pelo usuário.
 - **Som individual por medicamento**: no Android o som é definido por canal; o app oferece lembrete padrão ou
-  discreto por medicamento. Para sons próprios, adicione arquivos em `android/app/src/main/res/raw/` e crie
-  canais adicionais em `NotificationService`.
+  discreto por medicamento, com o som próprio do Meu Remédio ou o som do aparelho.
+- **iOS**: o som próprio ainda não está no pacote do iOS (lá toca o som padrão).
 - Widget de tela inicial e pesquisa por voz não foram implementados (dependem de código nativo adicional).
 - Nenhum sistema de notificação é infalível: economia de bateria de alguns fabricantes pode atrasar avisos —
   a tela de permissões orienta o usuário.
