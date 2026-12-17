@@ -8,6 +8,7 @@ import '../../services/dose_service.dart';
 import '../../state/app_state.dart';
 import '../widgets/common.dart';
 import 'medication_form_screen.dart';
+import '../widgets/time_input.dart';
 
 /// Medicamentos de uso eventual (quando necessário).
 class PrnScreen extends StatefulWidget {
@@ -49,11 +50,7 @@ class _PrnScreenState extends State<PrnScreen> {
       if (!ok) return;
     }
     if (!mounted) return;
-    final t = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.now(),
-      helpText: 'Horário da utilização',
-    );
+    final t = await askTime(context, initial: TimeOfDay.now(), title: 'Horário da utilização');
     if (t == null || !mounted) return;
     final now = DateTime.now();
     var at = DateTime(now.year, now.month, now.day, t.hour, t.minute);

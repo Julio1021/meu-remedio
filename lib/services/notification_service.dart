@@ -123,7 +123,6 @@ class NotificationService {
   static const soundAlert = 'mr_aviso';
 
   static const _mrDose = RawResourceAndroidNotificationSound(soundDose);
-  static const _mrAlert = RawResourceAndroidNotificationSound(soundAlert);
 
   // No Android o som é gravado no canal na criação e não muda mais. Por isso
   // os canais com o som do Meu Remédio têm ids novos (v3); os canais v2 (som
@@ -165,31 +164,31 @@ class NotificationService {
 
   static final _chAlarm = AndroidNotificationChannel(
     'dose_alarme_v2',
-    'Doses (alarme, som do aparelho)',
-    description: 'Lembretes de doses com o som padrão do aparelho, no volume de alarme (toca mesmo no silencioso)',
+    'Doses (alarme)',
+    description: 'Lembretes de doses com som de alarme, que toca mesmo no modo silencioso',
     importance: Importance.max,
     audioAttributesUsage: AudioAttributesUsage.alarm,
     vibrationPattern: _vibration,
   );
   static final _chAlarmNoVib = AndroidNotificationChannel(
     'dose_alarme_sem_vibrar_v2',
-    'Doses (alarme, som do aparelho, sem vibração)',
-    description: 'Lembretes de doses com o som padrão do aparelho, no volume de alarme, sem vibrar',
+    'Doses (alarme, sem vibração)',
+    description: 'Lembretes de doses com som de alarme, sem vibrar',
     importance: Importance.max,
     audioAttributesUsage: AudioAttributesUsage.alarm,
     enableVibration: false,
   );
   static final _chNormal = AndroidNotificationChannel(
     'dose_normal_v2',
-    'Doses (som do aparelho)',
+    'Doses (som de notificação)',
     description: 'Lembretes de doses com o som de notificação do aparelho',
     importance: Importance.max,
     vibrationPattern: _vibration,
   );
   static final _chNormalNoVib = AndroidNotificationChannel(
     'dose_normal_sem_vibrar_v2',
-    'Doses (som do aparelho, sem vibração)',
-    description: 'Lembretes de doses com o som do aparelho, sem vibrar',
+    'Doses (notificação, sem vibração)',
+    description: 'Lembretes de doses sem vibrar',
     importance: Importance.max,
     enableVibration: false,
   );
@@ -201,12 +200,12 @@ class NotificationService {
     playSound: false,
     enableVibration: false,
   );
-  static final _chAlerts = AndroidNotificationChannel('avisos_v3', 'Avisos',
+  // Avisos e resumo usam os mesmos canais de sempre (som do aparelho).
+  static final _chAlerts = AndroidNotificationChannel('avisos_v2', 'Avisos',
       description: 'Estoque baixo, vencimento, término de tratamento e manutenção dos lembretes',
-      importance: Importance.high,
-      sound: _mrAlert);
-  static final _chSummary = AndroidNotificationChannel('resumo_v3', 'Resumo diário',
-      description: 'Resumo das doses do dia', importance: Importance.defaultImportance, sound: _mrAlert);
+      importance: Importance.high);
+  static final _chSummary = AndroidNotificationChannel('resumo_v2', 'Resumo diário',
+      description: 'Resumo das doses do dia', importance: Importance.defaultImportance);
 
   static List<AndroidNotificationChannel> get _mrDoseChannels =>
       [_chAlarmMr, _chAlarmMrNoVib, _chNormalMr, _chNormalMrNoVib];
@@ -219,8 +218,9 @@ class NotificationService {
     'doses_silent_v1',
     'alerts_v1',
     'summary_v1',
-    'avisos_v2',
-    'resumo_v2',
+    // Criados só pela versão 122; os avisos voltaram para os canais v2.
+    'avisos_v3',
+    'resumo_v3',
   ];
 
   AndroidFlutterLocalNotificationsPlugin? get _android =>
@@ -258,7 +258,10 @@ class NotificationService {
     }
     final a = _android;
     if (a != null) {
-      for (final ch in [..._mrDoseChannels, _chSilent, _chAlerts, _chSummary]) {
+      // Os canais de dose de sempre (v2) são recriados com o mesmo id: se a
+      // versão 122 os apagou, o Android devolve os ajustes que o celular já
+      // tinha para eles (prioridade, tela de bloqueio, pop-up, Não perturbar).
+      for (final ch in [..._deviceDoseChannels, _chSilent, _chAlerts, _chSummary]) {
         await a.createNotificationChannel(ch);
       }
       if (!background) await _deleteChannels(_oldChannels);
@@ -268,21 +271,54 @@ class NotificationService {
 
   String? _channelsMode;
 
-  /// Mantém só o grupo de canais de dose em uso (som do Meu Remédio ou som do
-  /// aparelho), para a lista de categorias nas configurações do Android não
-  /// ficar confusa. Um canal com aviso na tela nunca é apagado.
+  /// Garante os canais de dose em uso. Os canais de sempre (som do aparelho)
+  /// nunca são apagados: apagar um canal faz o celular esquecer os ajustes
+  /// que a pessoa ou o fabricante deram a ele, e o lembrete pode deixar de
+  /// aparecer como antes. Os canais do som do Meu Remédio só existem enquanto
+  /// essa opção estiver ligada.
   Future<void> _syncChannels(AppSettings s) async {
     final a = _android;
     if (a == null) return;
     final mode = s.customSound ? 'mr' : 'aparelho';
     if (_channelsMode == mode) return;
-    final use = s.customSound ? _mrDoseChannels : _deviceDoseChannels;
-    final drop = s.customSound ? _deviceDoseChannels : _mrDoseChannels;
-    for (final ch in use) {
+    for (final ch in _deviceDoseChannels) {
       await a.createNotificationChannel(ch);
     }
-    await _deleteChannels(drop.map((c) => c.id).toList());
+    if (s.customSound) {
+      for (final ch in _mrDoseChannels) {
+        await a.createNotificationChannel(ch);
+      }
+    } else {
+      await _deleteChannels(_mrDoseChannels.map((c) => c.id).toList());
+    }
     _channelsMode = mode;
+  }
+
+  /// Canal usado pelos lembretes de dose com os ajustes atuais.
+  String doseChannelId(AppSettings s) => _channelFor(const Medication(profileId: 0, name: ''), s).id;
+
+  /// Situação do canal dos lembretes no Android: null quando está tudo bem
+  /// (ou fora do Android); senão, o motivo em poucas palavras.
+  Future<String?> doseChannelProblem(AppSettings s) async {
+    final a = _android;
+    if (a == null) return null;
+    try {
+      await _syncChannels(s);
+      final id = doseChannelId(s);
+      final list = await a.getNotificationChannels() ?? const [];
+      AndroidNotificationChannel? ch;
+      for (final c in list) {
+        if (c.id == id) ch = c;
+      }
+      if (ch == null) return null;
+      if (ch.importance == Importance.none) return 'Os lembretes de dose estão desligados no Android.';
+      if (ch.importance.value < Importance.high.value) {
+        return 'Os lembretes de dose estão com prioridade baixa no Android e podem não aparecer na tela nem tocar.';
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _deleteChannels(List<String> ids) async {
@@ -436,12 +472,13 @@ class NotificationService {
         priority: Priority.max,
         category: alarm && s.alarmSound ? AndroidNotificationCategory.alarm : AndroidNotificationCategory.reminder,
         audioAttributesUsage: ch.audioAttributesUsage,
-        // Repetidos aqui para o Android 7 (sem canais) e para o caso de o
-        // sistema precisar recriar o canal.
-        playSound: ch.playSound,
+        // Só no som do Meu Remédio: repetidos aqui para o Android 7 (sem
+        // canais) e para o caso de o sistema precisar recriar o canal. No som
+        // do aparelho os detalhes ficam iguais aos de sempre.
+        playSound: ch.sound != null ? ch.playSound : true,
         sound: ch.sound,
-        enableVibration: ch.enableVibration,
-        vibrationPattern: ch.vibrationPattern,
+        enableVibration: ch.sound != null ? ch.enableVibration : true,
+        vibrationPattern: ch.sound != null ? ch.vibrationPattern : null,
         fullScreenIntent: alarm && s.fullScreen,
         ongoing: alarm && s.persistent,
         autoCancel: !(alarm && s.persistent),
@@ -561,7 +598,6 @@ class NotificationService {
             channelDescription: _chAlerts.description,
             importance: Importance.high,
             priority: Priority.high,
-            sound: _mrAlert,
             color: const Color(0xFF0E7C66)),
         iOS: const DarwinNotificationDetails(),
       );
@@ -608,10 +644,11 @@ class NotificationService {
       await _syncChannels(s);
     }
     final profiles = await db.profiles();
-    // Os dados de demonstração são fictícios: nunca tocam alarme.
+    // Só os remédios de exemplo do perfil de demonstração ficam sem alarme.
+    // Qualquer remédio cadastrado pela pessoa toca, em qualquer perfil.
     final demoId = await db.demoProfileId();
     final meds = (await db.allMedications())
-        .where((m) => m.status == MedStatus.active && m.profileId != demoId)
+        .where((m) => m.status == MedStatus.active && !(m.profileId == demoId && m.name.endsWith('(exemplo)')))
         .toList();
     final names = {for (final p in profiles) p.id!: p.name};
     final multi = profiles.length > 1;
@@ -800,7 +837,7 @@ class NotificationService {
         'Toque para ver os remédios programados para hoje.',
         NotificationDetails(
           android: AndroidNotificationDetails(_chSummary.id, _chSummary.name,
-              channelDescription: _chSummary.description, sound: _mrAlert, color: const Color(0xFF0E7C66)),
+              channelDescription: _chSummary.description, color: const Color(0xFF0E7C66)),
           iOS: const DarwinNotificationDetails(),
         ),
         match: DateTimeComponents.time,

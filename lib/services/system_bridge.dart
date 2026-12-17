@@ -30,6 +30,9 @@ class SystemBridge {
 
   static Future<void> openNotificationSettings() => _call<bool>('openNotificationSettings');
 
+  /// Abre o ajuste de um canal de notificação do app (Android 8+).
+  static Future<void> openChannelSettings(String channelId) => _call<bool>('openChannelSettings', channelId);
+
   static Future<void> openAppDetails() => _call<bool>('openAppDetails');
 
   static Future<bool> isPowerSaveMode() async => await _call<bool>('isPowerSaveMode') ?? false;

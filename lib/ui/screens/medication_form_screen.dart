@@ -11,6 +11,7 @@ import '../../data/models.dart';
 import '../../domain/schedule_engine.dart';
 import '../../state/app_state.dart';
 import '../widgets/common.dart';
+import '../widgets/time_input.dart';
 
 /// Cadastro e edição de medicamento, dividido em etapas curtas.
 class MedicationFormScreen extends StatefulWidget {
@@ -531,11 +532,7 @@ class _MedicationFormScreenState extends State<MedicationFormScreen> {
   // ---------------------------------------------------------------- etapa 2
   Future<String?> _pickTime(String initial) async {
     final (h, m) = parseHm(initial);
-    final t = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: h, minute: m),
-      builder: (c, child) => MediaQuery(data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true), child: child!),
-    );
+    final t = await askTime(context, initial: TimeOfDay(hour: h, minute: m), title: 'Horário da dose');
     return t == null ? null : hm(t.hour, t.minute);
   }
 

@@ -12,6 +12,7 @@ import '../../domain/schedule_engine.dart';
 import '../../services/dose_service.dart';
 import '../../state/app_state.dart';
 import 'celebration.dart';
+import 'time_input.dart';
 
 // ============================================================== estrutura
 
@@ -708,7 +709,7 @@ Future<void> showDoseSheet(BuildContext context, DoseView d) async {
                 ),
               ),
               action(Icons.edit_calendar_rounded, 'Tomei em outro horário', () async {
-                final t = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(d.scheduledAt));
+                final t = await askTime(context, initial: TimeOfDay.fromDateTime(d.scheduledAt), title: 'Que horas você tomou?');
                 if (t == null || !context.mounted) return;
                 final at = pastTimeNear(d.scheduledAt, t.hour, t.minute);
                 if (at == null) {

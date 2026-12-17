@@ -138,6 +138,21 @@ class MainActivity : FlutterActivity() {
                         open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName), appDetails())
                         result.success(true)
                     }
+                    "openChannelSettings" -> {
+                        val channel = call.arguments as? String
+                        val notif = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        if (!channel.isNullOrEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            open(
+                                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                    .putExtra(Settings.EXTRA_CHANNEL_ID, channel),
+                                notif
+                            )
+                        } else {
+                            open(notif, appDetails())
+                        }
+                        result.success(true)
+                    }
                     "openAppDetails" -> {
                         open(appDetails())
                         result.success(true)

@@ -297,6 +297,17 @@ class ReliabilityChecklist extends StatelessWidget {
           action: 'Liberar',
           onFix: SystemBridge.requestIgnoreBatteryOptimizations,
         ),
+        if (r?.channelProblem != null)
+          _CheckItem(
+            ok: false,
+            icon: Icons.notification_important_rounded,
+            title: 'Prioridade dos lembretes',
+            why: '${r!.channelProblem!} Deixe com som e aparecendo na tela.',
+            action: 'Ajustar',
+            onFix: () async {
+              await SystemBridge.openChannelSettings(r.channelId ?? '');
+            },
+          ),
         if (r == null || r.fullScreenWanted)
           _CheckItem(
             ok: r?.fullScreenAllowed ?? false,

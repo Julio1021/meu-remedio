@@ -17,6 +17,12 @@ class ReliabilityReport {
   final DateTime? nextReminder;
   final String? lastError;
 
+  /// Problema no canal dos lembretes de dose (desligado ou prioridade baixa).
+  final String? channelProblem;
+
+  /// Canal dos lembretes de dose, para abrir o ajuste certo no Android.
+  final String? channelId;
+
   const ReliabilityReport({
     required this.notifications,
     required this.exactAlarms,
@@ -28,12 +34,15 @@ class ReliabilityReport {
     required this.scheduled,
     required this.nextReminder,
     required this.lastError,
+    this.channelProblem,
+    this.channelId,
   });
 
   /// Itens obrigatórios que estão faltando.
   int get problems =>
       (notifications ? 0 : 1) +
       (exactAlarms ? 0 : 1) +
+      (channelProblem == null ? 0 : 1) +
       (batteryUnrestricted ? 0 : 1) +
       (fullScreenWanted && !fullScreenAllowed ? 1 : 0);
 
@@ -74,6 +83,8 @@ class ReliabilityReport {
       scheduled: n.lastScheduledCount,
       nextReminder: n.nextReminderAt,
       lastError: n.lastError,
+      channelProblem: android && perm.notificationsEnabled ? await n.doseChannelProblem(s) : null,
+      channelId: android ? n.doseChannelId(s) : null,
     );
   }
 }

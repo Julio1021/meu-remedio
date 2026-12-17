@@ -69,7 +69,7 @@ class AppSettings {
     this.insistent = false,
     this.landscape = true,
     this.phrases = true,
-    this.customSound = true,
+    this.customSound = false,
     this.dailyReflection = true,
   });
 
@@ -152,7 +152,9 @@ class AppSettings {
         'insistent': '$insistent',
         'landscape': '$landscape',
         'phrases': '$phrases',
-        'customSound': '$customSound',
+        // Chave nova: a versão 122 ligava o som próprio para todos; agora ele
+        // começa desligado e só vale se a pessoa escolher.
+        'mrSound': '$customSound',
         'dailyReflection': '$dailyReflection',
       };
 
@@ -190,7 +192,7 @@ class AppSettings {
       insistent: b('insistent', d.insistent),
       landscape: b('landscape', d.landscape),
       phrases: b('phrases', d.phrases),
-      customSound: b('customSound', d.customSound),
+      customSound: b('mrSound', d.customSound),
       dailyReflection: b('dailyReflection', d.dailyReflection),
     );
   }
