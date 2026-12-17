@@ -170,8 +170,8 @@ class MedCard extends StatelessWidget {
                 if (m.stockEnabled)
                   _Tag(
                     days == null
-                        ? '${fmtQty(m.stockQty)} ${_short(m.stockUnit)}'
-                        : '${fmtQty(m.stockQty)} ${_short(m.stockUnit)} • ~${days.floor()} dias',
+                        ? qtyUnit(m.stockQty, m.stockUnit)
+                        : '${qtyUnit(m.stockQty, m.stockUnit)} • ~${days.floor()} dias',
                     low ? AppColors.danger : AppColors.info,
                     icon: Icons.inventory_2_rounded,
                   ),
@@ -182,8 +182,6 @@ class MedCard extends StatelessWidget {
       ]),
     );
   }
-
-  static String _short(String unit) => unit.replaceAll(RegExp(r'\(.*\)'), '').trim();
 }
 
 class _Tag extends StatelessWidget {

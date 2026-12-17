@@ -182,12 +182,15 @@ class _OnboardingFlowState extends State<OnboardingFlow> with WidgetsBindingObse
   }
 
   Widget _welcome(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(24, 32, 24, 24), children: [
-        Container(
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Container(
           width: 96,
           height: 96,
           alignment: Alignment.center,
           decoration: BoxDecoration(gradient: AppColors.heroGradient, borderRadius: BorderRadius.circular(30)),
           child: const Icon(Icons.medication_rounded, size: 54, color: Colors.white),
+          ),
         ),
         const SizedBox(height: 28),
         Text('Cada dose,\nno horário certo.', style: context.tt.headlineLarge?.copyWith(fontSize: 34)),

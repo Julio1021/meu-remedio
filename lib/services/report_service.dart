@@ -197,7 +197,7 @@ class ReportService {
         m.form,
         m.doseDescription,
         m.status.name,
-        m.stockEnabled ? '${fmtQty(m.stockQty)} ${m.stockUnit}' : '',
+        m.stockEnabled ? qtyUnit(m.stockQty, m.stockUnit) : '',
       ].map((c) => '"${c.replaceAll('"', '""')}"').join(';'));
     }
     final f = await _tempFile('medicamentos_${_fileStamp(DateTime.now())}.csv');

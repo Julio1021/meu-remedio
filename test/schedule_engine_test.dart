@@ -116,6 +116,19 @@ void main() {
     });
   });
 
+  group('Unidades', () {
+    test('singular e plural', () {
+      expect(qtyUnit(1, 'comprimido(s)'), '1 comprimido');
+      expect(qtyUnit(2, 'comprimido(s)'), '2 comprimidos');
+      expect(qtyUnit(0.5, 'comprimido(s)'), '0,5 comprimido');
+      expect(qtyUnit(3, 'aplicação(ões)'), '3 aplicações');
+      expect(qtyUnit(2, 'colher(es)'), '2 colheres');
+      expect(qtyUnit(5, 'mL'), '5 mL');
+      expect(prettyDose('1 comprimido(s)'), '1 comprimido');
+      expect(prettyDose('4 gota(s)'), '4 gotas');
+    });
+  });
+
   group('Estoque', () {
     test('estimativa de duração', () {
       final e = StockEstimate.compute(stockQty: 20, doseQty: 1, dosesPerDay: 2, now: DateTime(2026, 11, 1));

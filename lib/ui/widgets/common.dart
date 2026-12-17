@@ -506,7 +506,7 @@ class DoseTile extends StatelessWidget {
       detail = 'até ${fmtTime(parseDtKey(d.record!.snoozedUntil!))}';
     }
     return Semantics(
-      label: '${fmtTime(d.scheduledAt)}, $name, ${d.record?.doseDesc ?? d.med.doseDescription}, ${doseStatusLabels[d.status]}',
+      label: '${fmtTime(d.scheduledAt)}, $name, ${prettyDose(d.record?.doseDesc ?? d.med.doseDescription)}, ${doseStatusLabels[d.status]}',
       child: Panel(
         padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
         borderColor: emphasize ? statusColor.withValues(alpha: 0.45) : null,
@@ -538,7 +538,7 @@ class DoseTile extends StatelessWidget {
                     decorationColor: t.ink3,
                   )),
               const SizedBox(height: 2),
-              Text(d.record?.doseDesc ?? d.med.doseDescription, style: context.tt.bodySmall),
+              Text(prettyDose(d.record?.doseDesc ?? d.med.doseDescription), style: context.tt.bodySmall),
               const SizedBox(height: 6),
               Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 StatusChip(d.status),
@@ -625,7 +625,7 @@ Future<void> showDoseSheet(BuildContext context, DoseView d) async {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(d.record?.medName ?? d.med.displayName, style: c.tt.titleLarge),
                     const SizedBox(height: 2),
-                    Text('${d.record?.doseDesc ?? d.med.doseDescription} • ${fmtWeekdayShort(d.scheduledAt)} ${fmtDate(d.scheduledAt).substring(0, 5)} às ${fmtTime(d.scheduledAt)}',
+                    Text('${prettyDose(d.record?.doseDesc ?? d.med.doseDescription)} • ${fmtWeekdayShort(d.scheduledAt)} ${fmtDate(d.scheduledAt).substring(0, 5)} às ${fmtTime(d.scheduledAt)}',
                         style: c.tt.bodySmall),
                     const SizedBox(height: 8),
                     StatusChip(d.status),

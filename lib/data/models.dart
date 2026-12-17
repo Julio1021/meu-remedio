@@ -122,7 +122,7 @@ class Medication {
 
   String get displayName => strength == null || strength!.trim().isEmpty ? name : '$name ${strength!.trim()}';
 
-  String get doseDescription => '${fmtQty(doseQty)} $doseUnit';
+  String get doseDescription => qtyUnit(doseQty, doseUnit);
 
   Medication copyWith({
     int? id,

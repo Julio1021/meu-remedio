@@ -733,7 +733,7 @@ class _MedicationFormScreenState extends State<MedicationFormScreen> {
         if (_stock) ...[
           const SizedBox(height: 8),
           if (_isEdit && widget.editing!.stockEnabled)
-            Text('Saldo atual: ${fmtQty(widget.editing!.stockQty)} ${widget.editing!.stockUnit}. '
+            Text('Saldo atual: ${qtyUnit(widget.editing!.stockQty, widget.editing!.stockUnit)}. '
                 'Para alterá-lo, use Estoque > Ajuste manual.'),
           if (!(_isEdit && widget.editing!.stockEnabled))
             TextField(

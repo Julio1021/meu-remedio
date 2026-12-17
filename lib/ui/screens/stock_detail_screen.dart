@@ -182,11 +182,11 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 4),
-              Text('Estimativa baseada na programação atual (${fmtQty(perDay * m.doseQty)} ${m.stockUnit}/dia).',
+              Text('Estimativa baseada na programação atual (${qtyUnit(perDay * m.doseQty, m.stockUnit)}/dia).',
                   textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
               if (m.stockMin > 0) ...[
                 const SizedBox(height: 4),
-                Text('Aviso de estoque baixo: ${fmtQty(m.stockMin)} ${m.stockUnit}',
+                Text('Aviso de estoque baixo: ${qtyUnit(m.stockMin, m.stockUnit)}',
                     style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
               ],
             ]),

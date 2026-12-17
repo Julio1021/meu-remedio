@@ -454,7 +454,7 @@ class NotificationService {
     final title = a.empty ? 'Estoque esgotado' : 'Estoque baixo';
     final body = a.empty
         ? 'O estoque de $name chegou a zero.'
-        : 'Restam ${fmtQty(a.balance)} ${a.med.stockUnit} de $name.';
+        : 'Restam ${qtyUnit(a.balance, a.med.stockUnit)} de $name.';
     await plugin.show(_alertId(a.med.id!, 2), title, body, _alertDetails());
   }
 

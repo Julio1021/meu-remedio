@@ -236,7 +236,7 @@ class _MedicationDetailScreenState extends State<MedicationDetailScreen> {
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${fmtQty(m.stockQty)} ${m.stockUnit}', style: context.tt.titleMedium),
+                  Text(qtyUnit(m.stockQty, m.stockUnit), style: context.tt.titleMedium),
                   Text(
                     est.daysLeft == null
                         ? 'Sem consumo programado'

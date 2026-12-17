@@ -129,7 +129,7 @@ class DemoData {
           'profile_id': pid,
           'medication_id': losartana,
           'med_name': 'Losartana 50 mg',
-          'dose_desc': '1 comprimido(s)',
+          'dose_desc': '1 comprimido',
           'scheduled_at': dtKey(sched),
           'status': (i == 5 && t == '08:00') ? 'skipped' : 'taken',
           'action_at': dtKey(sched.add(Duration(minutes: 3 + i))),

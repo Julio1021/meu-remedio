@@ -76,3 +76,24 @@ String greeting(DateTime now) {
   if (now.hour < 18) return 'Boa tarde';
   return 'Boa noite';
 }
+
+/// "1 comprimido", "2 comprimidos", "3 aplicações" — sem o "(s)".
+String qtyUnit(double q, String unit) => '${fmtQty(q)} ${unitFor(q, unit)}';
+
+String unitFor(double q, String unit) {
+  final m = RegExp(r'^(.*)\((s|es|ões)\)$').firstMatch(unit.trim());
+  if (m == null) return unit;
+  final base = m.group(1)!;
+  if (q > 0 && q <= 1) return base;
+  return switch (m.group(2)) {
+    'ões' => base.endsWith('ão') ? '${base.substring(0, base.length - 2)}ões' : '${base}ões',
+    'es' => '${base}es',
+    _ => '${base}s',
+  };
+}
+
+/// Limpa descrições antigas gravadas como "1 comprimido(s)".
+String prettyDose(String text) => text.replaceAllMapped(
+      RegExp(r'(\d+(?:[.,]\d+)?) ([^\s(]+\((?:s|es|ões)\))'),
+      (m) => '${m[1]} ${unitFor(double.tryParse(m[1]!.replaceAll(',', '.')) ?? 2, m[2]!)}',
+    );
