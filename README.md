@@ -43,6 +43,13 @@ Gerar APK de instalação: `flutter build apk --release` (arquivo em `build/app/
 4. iOS: substitua `ios/Runner/AppDelegate.swift` por `platform/ios/AppDelegate.swift` e adicione
    `NSCameraUsageDescription` e `NSPhotoLibraryUsageDescription` ao `Info.plist`.
 
+## Assinatura fixa
+
+As versões publicadas são assinadas com a chave guardada nos Secrets do repositório
+(`MR_KEYSTORE_B64` e `MR_KEYSTORE_PASSWORD`), para que as atualizações instalem por cima sem
+apagar os dados. Guarde uma cópia da chave e da senha fora do GitHub: os Secrets não podem ser lidos
+de volta, e sem a chave não é possível atualizar o app já instalado.
+
 ## 3. Testes automatizados
 
 ```bash
