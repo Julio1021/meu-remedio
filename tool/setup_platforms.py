@@ -38,7 +38,9 @@ def android():
     done("ícone da notificação (ic_stat_pill)")
     raw = main / "res" / "raw"
     raw.mkdir(parents=True, exist_ok=True)
-    shutil.copy(PLAT / "android" / "res" / "raw" / "keep.xml", raw / "keep.xml")
+    for f in (PLAT / "android" / "res" / "raw").iterdir():
+        shutil.copy(f, raw / f.name)
+    done("sons próprios dos lembretes (res/raw: mr_lembrete, mr_aviso)")
     shutil.copy(PLAT / "android" / "proguard-rules.pro", app / "proguard-rules.pro")
     kt = main / "kotlin" / "br" / "com" / "meuremedio" / "meu_remedio"
     kt.mkdir(parents=True, exist_ok=True)

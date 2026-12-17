@@ -18,6 +18,7 @@ import '../data/models.dart';
 import '../data/settings.dart';
 import '../domain/schedule_engine.dart';
 import 'dose_service.dart';
+import 'system_bridge.dart';
 
 const actionTaken = 'taken';
 const actionSnooze = 'snooze';
@@ -115,33 +116,80 @@ class NotificationService {
 
   static final _vibration = Int64List.fromList([0, 900, 400, 900, 400, 900]);
 
+  /// Som exclusivo dos lembretes de dose (res/raw/mr_lembrete.ogg).
+  static const soundDose = 'mr_lembrete';
+
+  /// Versão curta e suave do mesmo som, para avisos e resumo (res/raw/mr_aviso.ogg).
+  static const soundAlert = 'mr_aviso';
+
+  static const _mrDose = RawResourceAndroidNotificationSound(soundDose);
+  static const _mrAlert = RawResourceAndroidNotificationSound(soundAlert);
+
+  // No Android o som é gravado no canal na criação e não muda mais. Por isso
+  // os canais com o som do Meu Remédio têm ids novos (v3); os canais v2 (som
+  // do aparelho) continuam para quem preferir o som padrão.
+  static final _chAlarmMr = AndroidNotificationChannel(
+    'dose_alarme_v3',
+    'Doses (alarme, som Meu Remédio)',
+    description: 'Lembretes de doses com o som exclusivo do Meu Remédio, no volume de alarme (toca mesmo no silencioso)',
+    importance: Importance.max,
+    sound: _mrDose,
+    audioAttributesUsage: AudioAttributesUsage.alarm,
+    vibrationPattern: _vibration,
+  );
+  static final _chAlarmMrNoVib = AndroidNotificationChannel(
+    'dose_alarme_sem_vibrar_v3',
+    'Doses (alarme, som Meu Remédio, sem vibração)',
+    description: 'Lembretes de doses com o som exclusivo do Meu Remédio, no volume de alarme, sem vibrar',
+    importance: Importance.max,
+    sound: _mrDose,
+    audioAttributesUsage: AudioAttributesUsage.alarm,
+    enableVibration: false,
+  );
+  static final _chNormalMr = AndroidNotificationChannel(
+    'dose_normal_v3',
+    'Doses (som Meu Remédio)',
+    description: 'Lembretes de doses com o som exclusivo do Meu Remédio, no volume de notificação',
+    importance: Importance.max,
+    sound: _mrDose,
+    vibrationPattern: _vibration,
+  );
+  static final _chNormalMrNoVib = AndroidNotificationChannel(
+    'dose_normal_sem_vibrar_v3',
+    'Doses (som Meu Remédio, sem vibração)',
+    description: 'Lembretes de doses com o som exclusivo do Meu Remédio, sem vibrar',
+    importance: Importance.max,
+    sound: _mrDose,
+    enableVibration: false,
+  );
+
   static final _chAlarm = AndroidNotificationChannel(
     'dose_alarme_v2',
-    'Doses (alarme)',
-    description: 'Lembretes de doses com som de alarme, que toca mesmo no modo silencioso',
+    'Doses (alarme, som do aparelho)',
+    description: 'Lembretes de doses com o som padrão do aparelho, no volume de alarme (toca mesmo no silencioso)',
     importance: Importance.max,
     audioAttributesUsage: AudioAttributesUsage.alarm,
     vibrationPattern: _vibration,
   );
   static final _chAlarmNoVib = AndroidNotificationChannel(
     'dose_alarme_sem_vibrar_v2',
-    'Doses (alarme, sem vibração)',
-    description: 'Lembretes de doses com som de alarme, sem vibrar',
+    'Doses (alarme, som do aparelho, sem vibração)',
+    description: 'Lembretes de doses com o som padrão do aparelho, no volume de alarme, sem vibrar',
     importance: Importance.max,
     audioAttributesUsage: AudioAttributesUsage.alarm,
     enableVibration: false,
   );
   static final _chNormal = AndroidNotificationChannel(
     'dose_normal_v2',
-    'Doses (som de notificação)',
+    'Doses (som do aparelho)',
     description: 'Lembretes de doses com o som de notificação do aparelho',
     importance: Importance.max,
     vibrationPattern: _vibration,
   );
   static final _chNormalNoVib = AndroidNotificationChannel(
     'dose_normal_sem_vibrar_v2',
-    'Doses (notificação, sem vibração)',
-    description: 'Lembretes de doses sem vibrar',
+    'Doses (som do aparelho, sem vibração)',
+    description: 'Lembretes de doses com o som do aparelho, sem vibrar',
     importance: Importance.max,
     enableVibration: false,
   );
@@ -153,11 +201,17 @@ class NotificationService {
     playSound: false,
     enableVibration: false,
   );
-  static final _chAlerts = AndroidNotificationChannel('avisos_v2', 'Avisos',
+  static final _chAlerts = AndroidNotificationChannel('avisos_v3', 'Avisos',
       description: 'Estoque baixo, vencimento, término de tratamento e manutenção dos lembretes',
-      importance: Importance.high);
-  static final _chSummary = AndroidNotificationChannel('resumo_v2', 'Resumo diário',
-      description: 'Resumo das doses do dia', importance: Importance.defaultImportance);
+      importance: Importance.high,
+      sound: _mrAlert);
+  static final _chSummary = AndroidNotificationChannel('resumo_v3', 'Resumo diário',
+      description: 'Resumo das doses do dia', importance: Importance.defaultImportance, sound: _mrAlert);
+
+  static List<AndroidNotificationChannel> get _mrDoseChannels =>
+      [_chAlarmMr, _chAlarmMrNoVib, _chNormalMr, _chNormalMrNoVib];
+  static List<AndroidNotificationChannel> get _deviceDoseChannels =>
+      [_chAlarm, _chAlarmNoVib, _chNormal, _chNormalNoVib];
 
   static const _oldChannels = [
     'doses_v1',
@@ -165,6 +219,8 @@ class NotificationService {
     'doses_silent_v1',
     'alerts_v1',
     'summary_v1',
+    'avisos_v2',
+    'resumo_v2',
   ];
 
   AndroidFlutterLocalNotificationsPlugin? get _android =>
@@ -202,19 +258,51 @@ class NotificationService {
     }
     final a = _android;
     if (a != null) {
-      for (final ch in [_chAlarm, _chAlarmNoVib, _chNormal, _chNormalNoVib, _chSilent, _chAlerts, _chSummary]) {
+      for (final ch in [..._mrDoseChannels, _chSilent, _chAlerts, _chSummary]) {
         await a.createNotificationChannel(ch);
       }
-      if (!background) {
-        for (final id in _oldChannels) {
-          try {
-            await a.deleteNotificationChannel(id);
-          } catch (_) {}
-        }
-      }
+      if (!background) await _deleteChannels(_oldChannels);
     }
     _ready = true;
   }
+
+  String? _channelsMode;
+
+  /// Mantém só o grupo de canais de dose em uso (som do Meu Remédio ou som do
+  /// aparelho), para a lista de categorias nas configurações do Android não
+  /// ficar confusa. Um canal com aviso na tela nunca é apagado.
+  Future<void> _syncChannels(AppSettings s) async {
+    final a = _android;
+    if (a == null) return;
+    final mode = s.customSound ? 'mr' : 'aparelho';
+    if (_channelsMode == mode) return;
+    final use = s.customSound ? _mrDoseChannels : _deviceDoseChannels;
+    final drop = s.customSound ? _deviceDoseChannels : _mrDoseChannels;
+    for (final ch in use) {
+      await a.createNotificationChannel(ch);
+    }
+    await _deleteChannels(drop.map((c) => c.id).toList());
+    _channelsMode = mode;
+  }
+
+  Future<void> _deleteChannels(List<String> ids) async {
+    final a = _android;
+    if (a == null) return;
+    var busy = <String>{};
+    try {
+      busy = {for (final n in await a.getActiveNotifications()) if (n.channelId != null) n.channelId!};
+    } catch (_) {}
+    for (final id in ids) {
+      if (busy.contains(id)) continue;
+      try {
+        await a.deleteNotificationChannel(id);
+      } catch (_) {}
+    }
+  }
+
+  /// Toca uma prévia do som exclusivo dentro do app.
+  Future<void> previewSound({bool alert = false, bool alarm = true}) =>
+      SystemBridge.playSound(alert ? soundAlert : soundDose, alarm: alarm);
 
   /// Atualiza o fuso local. Retorna true se mudou.
   Future<bool> refreshTimeZone() async {
@@ -327,6 +415,10 @@ class NotificationService {
   // ---------------------------------------------------------- detalhes
   AndroidNotificationChannel _channelFor(Medication med, AppSettings s) {
     if (med.silent) return _chSilent;
+    if (s.customSound) {
+      if (s.alarmSound) return s.vibration ? _chAlarmMr : _chAlarmMrNoVib;
+      return s.vibration ? _chNormalMr : _chNormalMrNoVib;
+    }
     if (s.alarmSound) return s.vibration ? _chAlarm : _chAlarmNoVib;
     return s.vibration ? _chNormal : _chNormalNoVib;
   }
@@ -344,6 +436,12 @@ class NotificationService {
         priority: Priority.max,
         category: alarm && s.alarmSound ? AndroidNotificationCategory.alarm : AndroidNotificationCategory.reminder,
         audioAttributesUsage: ch.audioAttributesUsage,
+        // Repetidos aqui para o Android 7 (sem canais) e para o caso de o
+        // sistema precisar recriar o canal.
+        playSound: ch.playSound,
+        sound: ch.sound,
+        enableVibration: ch.enableVibration,
+        vibrationPattern: ch.vibrationPattern,
         fullScreenIntent: alarm && s.fullScreen,
         ongoing: alarm && s.persistent,
         autoCancel: !(alarm && s.persistent),
@@ -460,7 +558,11 @@ class NotificationService {
 
   NotificationDetails _alertDetails() => NotificationDetails(
         android: AndroidNotificationDetails(_chAlerts.id, _chAlerts.name,
-            channelDescription: _chAlerts.description, importance: Importance.high, priority: Priority.high),
+            channelDescription: _chAlerts.description,
+            importance: Importance.high,
+            priority: Priority.high,
+            sound: _mrAlert,
+            color: const Color(0xFF0E7C66)),
         iOS: const DarwinNotificationDetails(),
       );
 
@@ -503,9 +605,14 @@ class NotificationService {
     final s = await db.loadSettings();
     if (Platform.isAndroid) {
       _exact = await _android?.canScheduleExactNotifications() ?? true;
+      await _syncChannels(s);
     }
-    final meds = (await db.allMedications()).where((m) => m.status == MedStatus.active).toList();
     final profiles = await db.profiles();
+    // Os dados de demonstração são fictícios: nunca tocam alarme.
+    final demoId = await db.demoProfileId();
+    final meds = (await db.allMedications())
+        .where((m) => m.status == MedStatus.active && m.profileId != demoId)
+        .toList();
     final names = {for (final p in profiles) p.id!: p.name};
     final multi = profiles.length > 1;
     final schedules = await db.allSchedules();
@@ -532,9 +639,22 @@ class NotificationService {
         if (rec != null) {
           if (rec.status == RecordStatus.snoozed && rec.snoozedUntil != null) {
             final until = parseDtKey(rec.snoozedUntil!);
+            final snoozeRepeats = repeats > 0 && until.isBefore(repeatLimit);
             if (until.isAfter(now)) {
               final (title, body) = _texts(med, t, s, kind: 'snooze', profileName: who);
-              planned.add(_Planned(doseId(med.id!, t, 4), until, title, body, med, payload));
+              planned.add(_Planned(doseId(med.id!, t, 4), until, title, body, med, payload,
+                  timeout: snoozeRepeats ? repeatGap : null));
+            }
+            // Adiada e ainda sem resposta: continua lembrando depois do novo horário.
+            if (snoozeRepeats) {
+              for (var k = 1; k <= repeats; k++) {
+                final rt = until.add(repeatGap * k);
+                if (rt.isAfter(now)) {
+                  final (title, body) = _texts(med, t, s, kind: 'repeat', profileName: who);
+                  planned.add(_Planned(doseId(med.id!, t, k), rt, title, body, med, payload,
+                      timeout: k < repeats ? repeatGap : null));
+                }
+              }
             }
           }
           continue;
@@ -565,17 +685,37 @@ class NotificationService {
     }
     planned.sort((a, b) => a.at.compareTo(b.at));
 
+    // Uma resposta pode ter chegado (pela notificação, em outro isolate)
+    // enquanto o plano era montado: relê os registros e tira essas doses.
+    final fresh = {
+      for (final r in await db.allRecordsBetween(from, to))
+        if (r.status != RecordStatus.snoozed) '${r.medicationId}|${r.scheduledAt}',
+    };
+    planned.removeWhere((p) => fresh.contains('${p.payload.medId}|${dtKey(p.payload.scheduledAt)}'));
+
     // Sincroniza com o que já está agendado no sistema: cancela só o que saiu
     // do plano (nunca apaga avisos já na tela) e reagenda só o que mudou.
+    // Resumo, manutenção e avisos de remédios ativos não são cancelados aqui:
+    // são regravados logo abaixo (se o processo for encerrado no meio, não se
+    // perdem).
     final plan = planned.take(cap).toList();
     final planIds = {for (final p in plan) p.id};
+    final activeIds = {for (final m in meds) m.id!};
+    bool keep(int id) {
+      if (id == testId) return true;
+      if (id == _maintenanceId) return planned.length > 3;
+      if (id == _summaryId) return s.dailySummary;
+      if (id >= 1500000000) return activeIds.contains((id - 1500000000) ~/ 4);
+      return false;
+    }
+
     final pendingNow = await plugin.pendingNotificationRequests();
     final pendingIds = <int>{};
     for (final r in pendingNow) {
       pendingIds.add(r.id);
-      if (r.id != testId && !planIds.contains(r.id)) await plugin.cancel(r.id);
+      if (!planIds.contains(r.id) && !keep(r.id)) await plugin.cancel(r.id);
     }
-    final settingsSig = '${s.toKv()}';
+    final settingsSig = s.notificationSignature;
     if (settingsSig != _lastSettingsSig) _signatures.clear();
     _lastSettingsSig = settingsSig;
     var ok = 0;
@@ -659,7 +799,8 @@ class NotificationService {
         'Resumo do dia',
         'Toque para ver os remédios programados para hoje.',
         NotificationDetails(
-          android: AndroidNotificationDetails(_chSummary.id, _chSummary.name, channelDescription: _chSummary.description),
+          android: AndroidNotificationDetails(_chSummary.id, _chSummary.name,
+              channelDescription: _chSummary.description, sound: _mrAlert, color: const Color(0xFF0E7C66)),
           iOS: const DarwinNotificationDetails(),
         ),
         match: DateTimeComponents.time,

@@ -48,4 +48,11 @@ class SystemBridge {
 
   /// Manda o app para o fundo (volta à tela bloqueada após responder).
   static Future<void> moveToBack() => _call<bool>('moveToBack');
+
+  /// Toca um som de res/raw (prévia do som dos lembretes). [alarm] usa o
+  /// volume de alarme, como o lembrete de verdade.
+  static Future<void> playSound(String name, {bool alarm = true}) =>
+      _call<bool>('playSound', {'name': name, 'alarm': alarm});
+
+  static Future<void> stopSound() => _call<bool>('stopSound');
 }

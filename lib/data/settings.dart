@@ -39,6 +39,12 @@ class AppSettings {
   /// Frase animada ao confirmar uma dose.
   final bool phrases;
 
+  /// Som exclusivo do Meu Remédio nos lembretes (senão, o som do aparelho).
+  final bool customSound;
+
+  /// Cartão "Reflexão do dia" na tela Hoje.
+  final bool dailyReflection;
+
   const AppSettings({
     this.themeMode = ThemeMode.system,
     this.textScale = 1.0,
@@ -63,6 +69,8 @@ class AppSettings {
     this.insistent = false,
     this.landscape = true,
     this.phrases = true,
+    this.customSound = true,
+    this.dailyReflection = true,
   });
 
   AppSettings copyWith({
@@ -89,6 +97,8 @@ class AppSettings {
     bool? insistent,
     bool? landscape,
     bool? phrases,
+    bool? customSound,
+    bool? dailyReflection,
   }) =>
       AppSettings(
         themeMode: themeMode ?? this.themeMode,
@@ -114,6 +124,8 @@ class AppSettings {
         insistent: insistent ?? this.insistent,
         landscape: landscape ?? this.landscape,
         phrases: phrases ?? this.phrases,
+        customSound: customSound ?? this.customSound,
+        dailyReflection: dailyReflection ?? this.dailyReflection,
       );
 
   Map<String, String> toKv() => {
@@ -140,7 +152,15 @@ class AppSettings {
         'insistent': '$insistent',
         'landscape': '$landscape',
         'phrases': '$phrases',
+        'customSound': '$customSound',
+        'dailyReflection': '$dailyReflection',
       };
+
+  /// Só o que muda os lembretes agendados (tema, fonte e frases não contam).
+  String get notificationSignature => [
+        privacyMode, vibration, snoozeMinutes, postponeMinutes, repeatEveryMinutes, maxRepeats,
+        advanceMinutes, alarmSound, persistent, fullScreen, insistent, customSound,
+      ].join('|');
 
   factory AppSettings.fromKv(Map<String, String> kv) {
     const d = AppSettings();
@@ -170,6 +190,8 @@ class AppSettings {
       insistent: b('insistent', d.insistent),
       landscape: b('landscape', d.landscape),
       phrases: b('phrases', d.phrases),
+      customSound: b('customSound', d.customSound),
+      dailyReflection: b('dailyReflection', d.dailyReflection),
     );
   }
 }

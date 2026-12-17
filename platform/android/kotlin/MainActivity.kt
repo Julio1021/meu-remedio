@@ -4,6 +4,8 @@ import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -17,6 +19,46 @@ class MainActivity : FlutterActivity() {
 
     /** Se a tela estava bloqueada quando o alarme abriu o app. */
     private var lockedAtAlarm = false
+
+    /** Prévia do som dos lembretes (tela de Ajustes). */
+    private var player: MediaPlayer? = null
+
+    private fun stopSound() {
+        player?.let {
+            try {
+                if (it.isPlaying) it.stop()
+            } catch (_: Exception) {
+            }
+            it.release()
+        }
+        player = null
+    }
+
+    private fun playSound(name: String, alarm: Boolean): Boolean {
+        stopSound()
+        val id = resources.getIdentifier(name, "raw", packageName)
+        if (id == 0) return false
+        val usage = if (alarm) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION
+        val attrs = AudioAttributes.Builder()
+            .setUsage(usage)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val afd = resources.openRawResourceFd(id) ?: return false
+        val mp = MediaPlayer()
+        mp.setAudioAttributes(attrs)
+        mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+        afd.close()
+        mp.setOnCompletionListener { stopSound() }
+        mp.prepare()
+        mp.start()
+        player = mp
+        return true
+    }
+
+    override fun onDestroy() {
+        stopSound()
+        super.onDestroy()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,6 +154,16 @@ class MainActivity : FlutterActivity() {
                     "wasLockedAtAlarm" -> {
                         result.success(lockedAtAlarm)
                         lockedAtAlarm = false
+                    }
+                    "playSound" -> {
+                        val args = call.arguments as? Map<*, *>
+                        val name = args?.get("name") as? String ?: "mr_lembrete"
+                        val alarm = args?.get("alarm") as? Boolean ?: true
+                        result.success(playSound(name, alarm))
+                    }
+                    "stopSound" -> {
+                        stopSound()
+                        result.success(true)
                     }
                     "moveToBack" -> {
                         setOverLock(false)
