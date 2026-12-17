@@ -23,7 +23,7 @@ class AutoTest {
       log('notif=${r?.notifications} exato=${r?.exactAlarms} bateria=${r?.batteryUnrestricted} '
           'telaCheia=${r?.fullScreenAllowed} fabricante=${r?.manufacturer}');
       final now = DateTime.now();
-      final t = now.add(const Duration(minutes: 2));
+      final t = now.add(const Duration(minutes: int.fromEnvironment('AUTOTEST_DOSE_MIN', defaultValue: 2)));
       await app.addMedication(
         Medication(profileId: app.activeProfile!.id!, name: 'Remedio Teste', strength: '10 mg'),
         Schedule(medicationId: 0, times: [hm(t.hour, t.minute)], startDate: dateKey(now), effectiveFrom: '${dateKey(now)}T00:00'),

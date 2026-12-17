@@ -49,11 +49,7 @@ jobs:
               flutter build apk --release $3 &&
               cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/$2" )
           }
-          git worktree add -f /tmp/v268 268111d
-          git worktree add -f /tmp/v122 ca3f6a7
-          build /tmp/v268 app-268.apk --dart-define=AUTOTEST=true
-          build /tmp/v122 app-122.apk ""
-          build . app-autotest.apk --dart-define=AUTOTEST=true
+          build . app-autotest.apk "--dart-define=AUTOTEST=true --dart-define=AUTOTEST_DOSE_MIN=7"
           ls -la *.apk
 
       - name: Habilitar KVM
@@ -70,7 +66,7 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash tool/emulator_upgrade_test.sh
+          script: DOSE_MIN=7 bash tool/emulator_noopen_test.sh
 
       - name: Guardar resultado na branch "emulador-atualizacao"
         if: always()
