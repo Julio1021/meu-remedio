@@ -215,13 +215,19 @@ class _Header extends StatelessWidget {
           ),
         ]),
         const SizedBox(height: 18),
-        Text(fmtLongDate(now).toUpperCase(), style: context.tt.labelSmall?.copyWith(color: ink2)),
-        const SizedBox(height: 4),
-        Text('${greeting(now)}, ${p.name.split(' ').first}',
-            style: context.tt.headlineLarge?.copyWith(
-              color: ink,
-              shadows: onSky ? const [Shadow(color: Color(0x55000000), blurRadius: 12)] : null,
-            )),
+        // Texto limitado à esquerda: o sol e a lua passam pela direita.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * (s.landscape ? 0.6 : 1)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(fmtLongDate(now).toUpperCase(), style: context.tt.labelSmall?.copyWith(color: ink2)),
+            const SizedBox(height: 4),
+            Text('${greeting(now)}, ${p.name.split(' ').first}',
+                style: context.tt.headlineLarge?.copyWith(
+                  color: ink,
+                  shadows: onSky ? const [Shadow(color: Color(0x55000000), blurRadius: 12)] : null,
+                )),
+          ]),
+        ),
       ]),
     );
 

@@ -348,7 +348,7 @@ class _ScenePainter extends CustomPainter {
     // saudação (alinhada à esquerda).
     final horizonY = h * 0.66;
     final arcH = h * 0.47;
-    double arcX(double p) => w * (0.32 + 0.62 * p);
+    double arcX(double p) => w * (0.66 + 0.27 * p);
     if (hour > sr - 0.4 && hour < ss + 0.4) {
       final p = ((hour - sr) / (ss - sr)).clamp(-0.05, 1.05);
       final c = Offset(arcX(p), horizonY - math.sin(p.clamp(0.0, 1.0) * math.pi) * arcH);
