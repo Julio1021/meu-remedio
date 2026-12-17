@@ -35,6 +35,19 @@ class SystemBridge {
 
   /// Abre a tela de inicialização automática do fabricante (Asus, Xiaomi e
   /// outros). Devolve false quando não existe e abriu os detalhes do app.
+  /// O que o Android diz sobre a entrega das notificações (diagnóstico).
+  static Future<Map<String, dynamic>> notifDiag() async {
+    final m = await _call<Map<Object?, Object?>>('notifDiag');
+    return {for (final e in (m ?? const {}).entries) '${e.key}': e.value};
+  }
+
+  /// Posta um aviso montado direto pelo Android; devolve "ok" ou o erro.
+  static Future<String> postNativeTest(String channelId) async =>
+      await _call<String>('postNativeTest', channelId) ?? 'sem resposta';
+
+  /// Abre o ajuste do Não perturbe.
+  static Future<void> openDndSettings() => _call<bool>('openDndSettings');
+
   static Future<bool> openAutoStart() async => await _call<bool>('openAutoStart') ?? false;
 
   static Future<void> openAppDetails() => _call<bool>('openAppDetails');

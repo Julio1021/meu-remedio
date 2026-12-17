@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/formatters.dart';
 import '../../core/theme.dart';
 import '../../data/settings.dart';
+import '../../services/notification_service.dart';
 import '../../services/reliability.dart';
 import '../../services/system_bridge.dart';
 import '../../state/app_state.dart';
@@ -97,8 +98,8 @@ class _ReliabilityScreenState extends State<ReliabilityScreen> with WidgetsBindi
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: () async {
-                  await app.notifications.showTest();
-                  if (context.mounted) showSnack(context, 'Notificação de teste enviada.');
+                  final r = await app.notifications.runTest(app.settings);
+                  if (context.mounted) await _showTestResult(context, app, r);
                 },
                 icon: const Icon(Icons.notifications_active_outlined),
                 label: const Text('Testar agora'),
@@ -396,4 +397,58 @@ class _CheckItem extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Mostra o resultado do "Testar agora" com o motivo e o ajuste que resolve.
+Future<void> _showTestResult(BuildContext context, AppState app, NotifTestResult r) {
+  final ok = r.shown && r.reasons.isEmpty;
+  String? fixLabel;
+  Future<void> Function()? fix;
+  switch (r.fix) {
+    case NotifFix.none:
+      break;
+    case NotifFix.appNotifications:
+      fixLabel = 'Ligar notificações';
+      fix = SystemBridge.openNotificationSettings;
+    case NotifFix.channel:
+      fixLabel = 'Abrir a categoria';
+      fix = () => SystemBridge.openChannelSettings(app.notifications.doseChannelId(app.settings));
+    case NotifFix.dnd:
+      fixLabel = 'Abrir Não perturbe';
+      fix = SystemBridge.openDndSettings;
+    case NotifFix.battery:
+      fixLabel = 'Liberar bateria';
+      fix = SystemBridge.requestIgnoreBatteryOptimizations;
+    case NotifFix.appDetails:
+      fixLabel = 'Abrir ajustes do app';
+      fix = SystemBridge.openAppDetails;
+  }
+  return showDialog<void>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(ok ? 'Notificação funcionando' : 'A notificação não apareceu'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(r.message),
+          for (final reason in r.reasons) ...[
+            const SizedBox(height: 8),
+            Text('• $reason', style: const TextStyle(fontWeight: FontWeight.w600)),
+          ],
+          const SizedBox(height: 14),
+          SelectableText(r.technical, style: c.tt.bodySmall?.copyWith(color: c.tones.ink2)),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Fechar')),
+        if (fix != null)
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(c);
+              fix!();
+            },
+            child: Text(fixLabel!),
+          ),
+      ],
+    ),
+  );
 }

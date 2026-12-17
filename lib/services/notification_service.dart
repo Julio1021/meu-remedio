@@ -611,6 +611,110 @@ class NotificationService {
     );
   }
 
+  /// Teste imediato com diagnóstico: posta um aviso no mesmo canal das
+  /// doses, confere se o Android realmente o mostrou e, se não, diz por quê.
+  Future<NotifTestResult> runTest(AppSettings s) async {
+    if (!Platform.isAndroid) {
+      await showTest();
+      return const NotifTestResult(true, 'Aviso de teste enviado.', [], '', NotifFix.none);
+    }
+    const testId = 1399999999;
+    final chId = doseChannelId(s);
+    try {
+      await _syncChannels(s);
+    } catch (_) {}
+    final d = await SystemBridge.notifDiag();
+    String? pluginError;
+    try {
+      await plugin.cancel(testId);
+      await plugin.show(
+        testId,
+        'Teste do Meu Remédio',
+        'Se você vê este aviso, os lembretes de dose chegam neste celular.',
+        NotificationDetails(
+          android: AndroidNotificationDetails(chId, 'Doses',
+              importance: Importance.max,
+              priority: Priority.max,
+              category: AndroidNotificationCategory.reminder,
+              color: const Color(0xFF0E7C66),
+              autoCancel: true),
+        ),
+      );
+    } catch (e) {
+      pluginError = '$e';
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    var after = await SystemBridge.notifDiag();
+    final shown = _activeHas(after, testId);
+    var nativeResult = '';
+    var nativeShown = false;
+    if (!shown) {
+      nativeResult = await SystemBridge.postNativeTest(chId);
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      after = await SystemBridge.notifDiag();
+      nativeShown = _activeHas(after, 1399999997);
+    }
+
+    // Motivos que o próprio Android informa.
+    final reasons = <String>[];
+    var fix = NotifFix.none;
+    void add(String r, NotifFix f) {
+      reasons.add(r);
+      if (fix == NotifFix.none) fix = f;
+    }
+
+    final chans = (d['channels'] as Map?) ?? const {};
+    final imp = chans[chId] as int?;
+    if (d['enabled'] == false || d['permission'] == false) {
+      add('As notificações do Meu Remédio estão desligadas no Android.', NotifFix.appNotifications);
+    }
+    if (d['paused'] == true) add('As notificações do app estão pausadas.', NotifFix.appDetails);
+    if (imp != null && imp == 0) {
+      add('A categoria dos lembretes de dose está desligada.', NotifFix.channel);
+    } else if (imp != null && imp < 3) {
+      add('A categoria dos lembretes de dose está em prioridade baixa, sem som nem pop-up.', NotifFix.channel);
+    }
+    final filter = d['filter'] as int?;
+    if (filter != null && filter > 1) {
+      add('O Não perturbe está ligado e esconde os avisos.', NotifFix.dnd);
+    }
+    if (d['bgRestricted'] == true) {
+      add('O Android está limitando o Meu Remédio em segundo plano.', NotifFix.battery);
+    }
+    final bucket = d['bucket'] as int?;
+    if (bucket != null && bucket >= 45) {
+      add('O Android pôs o Meu Remédio entre os apps restritos.', NotifFix.battery);
+    }
+    if (pluginError != null) reasons.add('Erro ao montar o aviso: $pluginError');
+
+    final tech = 'Android ${d['sdk']} · ${d['maker']} · notificações ${_yn(d['enabled'])}'
+        '${d.containsKey('permission') ? ' · permissão ${_yn(d['permission'])}' : ''}'
+        ' · pausa ${_yn(d['paused'])} · não perturbe $filter · canal $chId=$imp'
+        ' · segundo plano limitado ${_yn(d['bgRestricted'])} · grupo $bucket'
+        ' · app ${shown ? 'mostrou' : 'não mostrou'}'
+        '${shown ? '' : ' · sistema ${nativeShown ? 'mostrou' : 'não mostrou'} ($nativeResult)'}'
+        '${pluginError == null ? '' : ' · erro $pluginError'}';
+
+    String msg;
+    if (shown) {
+      msg = 'O Android mostrou o aviso de teste agora. Se ele não apareceu na tela, puxe a barra de notificações: deve estar lá.';
+    } else if (nativeShown) {
+      msg = 'O aviso montado direto pelo Android apareceu, mas o do app não. O problema está no app, não no celular.';
+    } else if (reasons.isNotEmpty) {
+      msg = 'O Android não mostrou o aviso.';
+    } else {
+      msg = 'O Android recebeu o aviso e não mostrou, sem dar motivo. Isso costuma ser um bloqueio do próprio sistema do fabricante.';
+      fix = NotifFix.appDetails;
+    }
+    final ok = shown && reasons.isEmpty;
+    if (!ok) lastError = '$msg ${reasons.join(' ')}'.trim();
+    return NotifTestResult(shown, msg, reasons, tech, fix);
+  }
+
+  static bool _activeHas(Map<String, dynamic> d, int id) =>
+      ((d['active'] as List?) ?? const []).contains(id);
+  static String _yn(Object? v) => v == null ? '?' : (v == true ? 'sim' : 'não');
+
   Future<List<PendingNotificationRequest>> pending() => plugin.pendingNotificationRequests();
 
   // ---------------------------------------------------------- reagendamento
@@ -845,4 +949,21 @@ class NotificationService {
       );
     }
   }
+}
+
+/// O ajuste que resolve o problema achado no teste de notificação.
+enum NotifFix { none, appNotifications, channel, dnd, battery, appDetails }
+
+/// Resultado do "Testar agora".
+class NotifTestResult {
+  const NotifTestResult(this.shown, this.message, this.reasons, this.technical, this.fix);
+
+  /// Se o Android realmente mostrou o aviso do app.
+  final bool shown;
+  final String message;
+  final List<String> reasons;
+
+  /// Linha técnica para mandar num print.
+  final String technical;
+  final NotifFix fix;
 }

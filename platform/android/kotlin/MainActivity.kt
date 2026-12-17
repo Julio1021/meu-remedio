@@ -123,6 +123,78 @@ class MainActivity : FlutterActivity() {
         return false
     }
 
+    /** Tudo o que o Android diz sobre a entrega das notificações do app. */
+    private fun notifDiag(): Map<String, Any?> {
+        val nm = getSystemService(NotificationManager::class.java)
+        val out = HashMap<String, Any?>()
+        out["sdk"] = Build.VERSION.SDK_INT
+        out["maker"] = Build.MANUFACTURER ?: ""
+        out["enabled"] = nm.areNotificationsEnabled()
+        out["filter"] = nm.currentInterruptionFilter
+        if (Build.VERSION.SDK_INT >= 29) out["paused"] = nm.areNotificationsPaused()
+        if (Build.VERSION.SDK_INT >= 33) {
+            out["permission"] = checkSelfPermission("android.permission.POST_NOTIFICATIONS") ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                out["bgRestricted"] = am.isBackgroundRestricted
+            } catch (_: Exception) {
+            }
+            try {
+                val us = getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+                out["bucket"] = us.appStandbyBucket
+            } catch (_: Exception) {
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            val chans = HashMap<String, Int>()
+            for (c in nm.notificationChannels) {
+                var imp = c.importance
+                if (Build.VERSION.SDK_INT >= 28 && c.group != null) {
+                    try {
+                        val g = nm.getNotificationChannelGroup(c.group)
+                        if (g != null && g.isBlocked) imp = 0
+                    } catch (_: Exception) {
+                    }
+                }
+                chans[c.id] = imp
+            }
+            out["channels"] = chans
+        }
+        val ids = ArrayList<Int>()
+        try {
+            for (n in nm.activeNotifications) ids.add(n.id)
+        } catch (_: Exception) {
+        }
+        out["active"] = ids
+        return out
+    }
+
+    /** Aviso montado direto pelo Android, sem o plugin, para comparar. */
+    private fun postNativeTest(channel: String?): String {
+        return try {
+            val nm = getSystemService(NotificationManager::class.java)
+            var icon = resources.getIdentifier("ic_stat_pill", "drawable", packageName)
+            if (icon == 0) icon = applicationInfo.icon
+            val b = if (Build.VERSION.SDK_INT >= 26) {
+                android.app.Notification.Builder(this, channel ?: "avisos_v2")
+            } else {
+                @Suppress("DEPRECATION")
+                android.app.Notification.Builder(this)
+            }
+            b.setSmallIcon(icon)
+                .setContentTitle("Teste direto do Android")
+                .setContentText("Se você vê este aviso, o celular aceita os lembretes do Meu Remédio.")
+                .setAutoCancel(true)
+            nm.notify(1399999997, b.build())
+            "ok"
+        } catch (e: Exception) {
+            e.toString()
+        }
+    }
+
     private fun open(i: Intent, fallback: Intent? = null) {
         try {
             startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -180,6 +252,12 @@ class MainActivity : FlutterActivity() {
                         } else {
                             open(notif, appDetails())
                         }
+                        result.success(true)
+                    }
+                    "notifDiag" -> result.success(notifDiag())
+                    "postNativeTest" -> result.success(postNativeTest(call.arguments as? String))
+                    "openDndSettings" -> {
+                        open(Intent("android.settings.ZEN_MODE_SETTINGS"), Intent(Settings.ACTION_SETTINGS))
                         result.success(true)
                     }
                     "openAutoStart" -> result.success(openAutoStart())
