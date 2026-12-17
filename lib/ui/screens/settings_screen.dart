@@ -110,22 +110,6 @@ class SettingsScreen extends StatelessWidget {
         ]),
         SettingsGroup(title: 'Lembretes', children: [
           SettingsTile(
-            icon: Icons.music_note_rounded,
-            title: 'Som do Meu Remédio',
-            subtitle: s.customSound
-                ? 'Ligado: sino de três notas. Confira com o teste de 1 minuto.'
-                : 'Desligado: lembretes com o som do aparelho, como sempre',
-            onTap: () => _toggleMrSound(context, app, !s.customSound),
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(
-                tooltip: 'Ouvir o som',
-                onPressed: () => app.notifications.previewSound(alarm: s.alarmSound),
-                icon: Icon(Icons.play_circle_outline_rounded, color: context.cs.primary),
-              ),
-              Switch(value: s.customSound, onChanged: (v) => _toggleMrSound(context, app, v)),
-            ]),
-          ),
-          SettingsTile(
             icon: Icons.verified_user_rounded,
             title: 'Garantia dos lembretes',
             subtitle: 'Som de alarme, tela cheia, repetições e testes',
@@ -225,24 +209,4 @@ class SettingsScreen extends StatelessWidget {
       ]),
     );
   }
-}
-
-/// Liga ou desliga o som do Meu Remédio. Ao ligar, o Android cria categorias
-/// novas de notificação; por isso já agenda um lembrete de teste para a
-/// pessoa conferir que ele aparece na tela e toca.
-Future<void> _toggleMrSound(BuildContext context, AppState app, bool on) async {
-  if (on) {
-    final ok = await confirmDialog(context,
-        title: 'Usar o som do Meu Remédio?',
-        message: 'O Android trata o som novo como uma categoria nova de lembrete, sem os ajustes que o seu celular '
-            'já tem para os lembretes atuais. Vou mandar um lembrete de teste em 1 minuto: se ele não aparecer na tela '
-            'ou não tocar, volte aqui e desligue o som novo.',
-        confirm: 'Ligar e testar');
-    if (!ok) return;
-  }
-  await app.updateSettings(app.settings.copyWith(customSound: on), reschedule: true);
-  if (!on) return;
-  final at = await app.notifications.scheduleTest(app.settings, minutes: 1);
-  await app.checkReliability();
-  if (context.mounted) showSnack(context, 'Lembrete de teste às ${fmtTime(at)}. Pode fechar o app.');
 }

@@ -18,10 +18,10 @@ void main() {
       expect(NotificationService.instance.doseChannelId(s), 'dose_alarme_v2');
     });
 
-    test('som próprio só quando a pessoa liga de novo', () {
+    test('som próprio gravado ligado volta para as categorias de sempre', () {
       final s = AppSettings.fromKv(const AppSettings(customSound: true).toKv());
-      expect(s.customSound, isTrue);
-      expect(NotificationService.instance.doseChannelId(s), 'dose_alarme_v3');
+      expect(s.customSound, isFalse);
+      expect(NotificationService.instance.doseChannelId(s), 'dose_alarme_v2');
     });
 
     test('sem vibração e volume de notificação mantêm os canais antigos', () {

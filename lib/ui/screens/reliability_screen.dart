@@ -419,6 +419,9 @@ Future<void> _showTestResult(BuildContext context, AppState app, NotifTestResult
     case NotifFix.battery:
       fixLabel = 'Liberar bateria';
       fix = SystemBridge.requestIgnoreBatteryOptimizations;
+    case NotifFix.fullScreen:
+      fixLabel = 'Permitir tela de alarme';
+      fix = SystemBridge.openFullScreenIntentSettings;
     case NotifFix.appDetails:
       fixLabel = 'Abrir ajustes do app';
       fix = SystemBridge.openAppDetails;

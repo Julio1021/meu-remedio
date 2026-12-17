@@ -192,7 +192,10 @@ class AppSettings {
       insistent: b('insistent', d.insistent),
       landscape: b('landscape', d.landscape),
       phrases: b('phrases', d.phrases),
-      customSound: b('mrSound', d.customSound),
+      // O som próprio usa categorias novas de notificação, que no Asus não
+      // aparecem com a tela bloqueada. Fica sempre desligado: os lembretes
+      // usam as categorias de sempre, como na versão que funcionava.
+      customSound: false,
       dailyReflection: b('dailyReflection', d.dailyReflection),
     );
   }

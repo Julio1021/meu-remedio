@@ -685,11 +685,22 @@ class NotificationService {
     if (bucket != null && bucket >= 45) {
       add('O Android pôs o Meu Remédio entre os apps restritos.', NotifFix.battery);
     }
+    final lockVis = ((d['lockVis'] as Map?) ?? const {})[chId] as int?;
+    if (lockVis == -1) {
+      add('A categoria dos lembretes está escondida na tela de bloqueio.', NotifFix.channel);
+    }
+    if (d['lockShow'] == 0) {
+      add('O celular não mostra notificações na tela de bloqueio.', NotifFix.appNotifications);
+    }
+    if (s.fullScreen && d['fullScreen'] == false) {
+      add('A tela de alarme sobre o bloqueio não está permitida.', NotifFix.fullScreen);
+    }
     if (pluginError != null) reasons.add('Erro ao montar o aviso: $pluginError');
 
     final tech = 'Android ${d['sdk']} · ${d['maker']} · notificações ${_yn(d['enabled'])}'
         '${d.containsKey('permission') ? ' · permissão ${_yn(d['permission'])}' : ''}'
         ' · pausa ${_yn(d['paused'])} · não perturbe $filter · canal $chId=$imp'
+        ' · bloqueio $lockVis/${d['lockShow']} · tela cheia ${_yn(d['fullScreen'])}'
         ' · segundo plano limitado ${_yn(d['bgRestricted'])} · grupo $bucket'
         ' · app ${shown ? 'mostrou' : 'não mostrou'}'
         '${shown ? '' : ' · sistema ${nativeShown ? 'mostrou' : 'não mostrou'} ($nativeResult)'}'
@@ -952,7 +963,7 @@ class NotificationService {
 }
 
 /// O ajuste que resolve o problema achado no teste de notificação.
-enum NotifFix { none, appNotifications, channel, dnd, battery, appDetails }
+enum NotifFix { none, appNotifications, channel, dnd, battery, appDetails, fullScreen }
 
 /// Resultado do "Testar agora".
 class NotifTestResult {

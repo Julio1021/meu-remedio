@@ -150,6 +150,7 @@ class MainActivity : FlutterActivity() {
         }
         if (Build.VERSION.SDK_INT >= 26) {
             val chans = HashMap<String, Int>()
+            val lock = HashMap<String, Int>()
             for (c in nm.notificationChannels) {
                 var imp = c.importance
                 if (Build.VERSION.SDK_INT >= 28 && c.group != null) {
@@ -160,8 +161,20 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 chans[c.id] = imp
+                lock[c.id] = c.lockscreenVisibility
             }
             out["channels"] = chans
+            out["lockVis"] = lock
+        }
+        if (Build.VERSION.SDK_INT >= 34) {
+            try {
+                out["fullScreen"] = nm.canUseFullScreenIntent()
+            } catch (_: Exception) {
+            }
+        }
+        try {
+            out["lockShow"] = Settings.Secure.getInt(contentResolver, "lock_screen_show_notifications", -1)
+        } catch (_: Exception) {
         }
         val ids = ArrayList<Int>()
         try {
