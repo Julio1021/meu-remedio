@@ -54,6 +54,9 @@ void main() {
           ))));
       await tester.tap(find.text('abrir'));
       await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('campo-hora')), '830');
+      await tester.pump();
+      expect(find.text('8:30'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('campo-hora')), '2145');
       await tester.pump();
       expect(find.text('21:45'), findsOneWidget);
@@ -72,7 +75,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('campo-hora')), '2561');
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      expect(find.text('Digite um horário entre 00:00 e 23:59'), findsOneWidget);
+      expect(find.text('Horário inválido. Use de 00:00 a 23:59.'), findsOneWidget);
     });
   });
 }

@@ -31,13 +31,14 @@ TimeOfDay? parseTypedTime(String text) {
   return TimeOfDay(hour: h, minute: m);
 }
 
-/// Mantém só números e coloca os dois-pontos sozinho: "0830" vira "08:30".
+/// Mantém só números e coloca os dois-pontos sozinho antes dos minutos.
 class _TimeMask extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
     var digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.length > 4) digits = digits.substring(0, 4);
-    final text = digits.length <= 2 ? digits : '${digits.substring(0, 2)}:${digits.substring(2)}';
+    // Os dois últimos números são os minutos: "830" vira 8:30 e "2145", 21:45.
+    final text = digits.length <= 2 ? digits : '${digits.substring(0, digits.length - 2)}:${digits.substring(digits.length - 2)}';
     return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
   }
 }
@@ -81,7 +82,7 @@ class _TimeDialogState extends State<_TimeDialog> {
   void _submit() {
     final t = parseTypedTime(_ctrl.text);
     if (t == null) {
-      setState(() => _error = 'Digite um horário entre 00:00 e 23:59');
+      setState(() => _error = 'Horário inválido. Use de 00:00 a 23:59.');
       return;
     }
     Navigator.pop(context, t);
@@ -105,6 +106,7 @@ class _TimeDialogState extends State<_TimeDialog> {
           decoration: InputDecoration(
             hintText: 'hh:mm',
             errorText: _error,
+            errorMaxLines: 2,
             border: const OutlineInputBorder(),
           ),
           onChanged: (_) {
@@ -113,7 +115,7 @@ class _TimeDialogState extends State<_TimeDialog> {
           onSubmitted: (_) => _submit(),
         ),
         const SizedBox(height: 8),
-        Text('Digite só os números, por exemplo 0830 para 08:30.',
+        Text('Digite só os números: 830 vira 8:30, 2145 vira 21:45.',
             textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
       ]),
       actions: [
