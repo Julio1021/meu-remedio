@@ -117,6 +117,13 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
     if (nav.canPop()) nav.pop();
   }
 
+  /// Fecha sem responder: com a tela bloqueada, volta para o bloqueio.
+  Future<void> _close() async {
+    final nav = Navigator.of(context);
+    if (_overLock) await SystemBridge.moveToBack();
+    if (nav.canPop()) nav.pop();
+  }
+
   Future<void> _takeAll() async {
     if (_busy) return;
     if (widget.payload.isTest) {
@@ -186,7 +193,7 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
                         child: Row(children: [
                           IconButton(
                             tooltip: 'Fechar',
-                            onPressed: () => Navigator.of(context).maybePop(),
+                            onPressed: _close,
                             icon: const Icon(Icons.close_rounded, color: Colors.white),
                           ),
                           const Spacer(),
@@ -275,7 +282,7 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
                             height: 60,
                             child: FilledButton(
                               style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: AppColors.primaryDark),
-                              onPressed: () => Navigator.of(context).maybePop(),
+                              onPressed: _close,
                               child: const Text('Tudo certo — fechar'),
                             ),
                           ),

@@ -168,47 +168,35 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(m.displayName)),
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 40), children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(children: [
-              Text(fmtQty(m.stockQty), style: Theme.of(context).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w800)),
-              Text(m.stockUnit, style: TextStyle(color: cs.onSurfaceVariant)),
-              const SizedBox(height: 12),
-              Text(
-                est.daysLeft == null
-                    ? 'Sem consumo programado no momento.'
-                    : 'Estimativa: dura cerca de ${est.daysLeft!.floor()} dia(s), até ${fmtDate(est.runOutDate!)}.',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 4),
-              Text('Estimativa baseada na programação atual (${qtyUnit(perDay * m.doseQty, m.stockUnit)}/dia).',
-                  textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-              if (m.stockMin > 0) ...[
-                const SizedBox(height: 4),
-                Text('Aviso de estoque baixo: ${qtyUnit(m.stockMin, m.stockUnit)}',
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-              ],
-            ]),
-          ),
+        Panel(
+          padding: const EdgeInsets.all(20),
+          child: Column(children: [
+            MedAvatar(m, size: 52),
+            const SizedBox(height: 10),
+            Text(fmtQty(m.stockQty), style: context.tt.displaySmall),
+            Text(unitFor(m.stockQty, m.stockUnit), style: context.tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+            const SizedBox(height: 12),
+            Text(
+              est.daysLeft == null
+                  ? 'Sem consumo programado no momento.'
+                  : 'Dura cerca de ${est.daysLeft!.floor()} dia(s), até ${fmtDate(est.runOutDate!)}',
+              textAlign: TextAlign.center,
+              style: context.tt.titleSmall,
+            ),
+            const SizedBox(height: 4),
+            Text('Estimativa pela programação atual: ${qtyUnit(perDay * m.doseQty, m.stockUnit)} por dia.',
+                textAlign: TextAlign.center, style: context.tt.bodySmall),
+            if (m.stockMin > 0)
+              Text('Avisa quando restar ${qtyUnit(m.stockMin, m.stockUnit)}.', textAlign: TextAlign.center, style: context.tt.bodySmall),
+          ]),
         ),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          FilledButton.icon(
-            onPressed: () => _movement(m, StockMoveType.purchase),
-            icon: const Icon(Icons.add_shopping_cart_rounded),
-            label: const Text('Compra'),
-          ),
-          OutlinedButton.icon(
-            onPressed: () => _movement(m, StockMoveType.adjust),
-            icon: const Icon(Icons.tune_rounded),
-            label: const Text('Ajustar'),
-          ),
-          OutlinedButton.icon(
-            onPressed: () => _movement(m, StockMoveType.loss),
-            icon: const Icon(Icons.delete_sweep_outlined),
-            label: const Text('Perda/descarte'),
-          ),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: _MoveButton(icon: Icons.add_shopping_cart_rounded, label: 'Comprei', color: AppColors.success, onTap: () => _movement(m, StockMoveType.purchase))),
+          const SizedBox(width: 10),
+          Expanded(child: _MoveButton(icon: Icons.tune_rounded, label: 'Ajustar', color: AppColors.info, onTap: () => _movement(m, StockMoveType.adjust))),
+          const SizedBox(width: 10),
+          Expanded(child: _MoveButton(icon: Icons.delete_sweep_outlined, label: 'Perda', color: AppColors.danger, onTap: () => _movement(m, StockMoveType.loss))),
         ]),
         const SectionTitle('Movimentações'),
         if (_moves.isEmpty)
@@ -230,4 +218,23 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
       ]),
     );
   }
+}
+
+class _MoveButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+  const _MoveButton({required this.icon, required this.label, required this.color, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Panel(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+        onTap: onTap,
+        child: Column(children: [
+          Icon(icon, color: color, size: 26),
+          const SizedBox(height: 6),
+          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.tt.labelMedium),
+        ]),
+      );
 }
