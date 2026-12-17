@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: emulador
+  cancel-in-progress: true
+
 jobs:
   emulador:
     runs-on: ubuntu-latest
