@@ -33,6 +33,10 @@ class SystemBridge {
   /// Abre o ajuste de um canal de notificação do app (Android 8+).
   static Future<void> openChannelSettings(String channelId) => _call<bool>('openChannelSettings', channelId);
 
+  /// Abre a tela de inicialização automática do fabricante (Asus, Xiaomi e
+  /// outros). Devolve false quando não existe e abriu os detalhes do app.
+  static Future<bool> openAutoStart() async => await _call<bool>('openAutoStart') ?? false;
+
   static Future<void> openAppDetails() => _call<bool>('openAppDetails');
 
   static Future<bool> isPowerSaveMode() async => await _call<bool>('isPowerSaveMode') ?? false;

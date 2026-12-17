@@ -60,10 +60,21 @@ class _ReliabilityScreenState extends State<ReliabilityScreen> with WidgetsBindi
             Panel(
               color: context.tones.surface2,
               borderColor: Colors.transparent,
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(Icons.tips_and_updates_rounded, color: context.cs.primary),
-                const SizedBox(width: 10),
-                Expanded(child: Text(r!.vendorTip!, style: context.tt.bodyMedium)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.tips_and_updates_rounded, color: context.cs.primary),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(r!.vendorTip!, style: context.tt.bodyMedium)),
+                ]),
+                if (r.hasAutoStartScreen) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    key: const Key('abrir-inicializacao'),
+                    onPressed: () => SystemBridge.openAutoStart(),
+                    icon: const Icon(Icons.power_settings_new_rounded),
+                    label: const Text('Abrir inicialização automática'),
+                  ),
+                ],
               ]),
             ),
           ],

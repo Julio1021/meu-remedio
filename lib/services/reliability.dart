@@ -54,6 +54,10 @@ class ReliabilityReport {
     if (m.contains('xiaomi') || m.contains('redmi') || m.contains('poco')) {
       return 'Xiaomi/Redmi/POCO: em Configurações › Apps › Meu Remédio, ative "Início automático" e em "Economia de bateria" escolha "Sem restrições".';
     }
+    if (m.contains('asus')) {
+      return 'Asus: libere a "Inicialização automática" do Meu Remédio (botão abaixo) e, em Configurações › Apps › Meu Remédio › Bateria, '
+          'escolha "Sem restrições". Sem isso, com o app fechado, o celular pode impedir que o lembrete apareça.';
+    }
     if (m.contains('samsung')) {
       return 'Samsung: em Configurações › Bateria › Limites de uso em segundo plano, confira se o Meu Remédio não está em "Apps em suspensão".';
     }
@@ -67,6 +71,12 @@ class ReliabilityReport {
       return 'Huawei/Honor: em Bateria › Inicialização de apps, deixe o Meu Remédio em "Gerenciar manualmente" com tudo ativado.';
     }
     return null;
+  }
+
+  /// Fabricantes com tela própria de inicialização automática.
+  bool get hasAutoStartScreen {
+    final m = manufacturer.toLowerCase();
+    return ['asus', 'xiaomi', 'redmi', 'poco', 'oppo', 'realme', 'oneplus', 'vivo', 'huawei', 'honor'].any(m.contains);
   }
 
   static Future<ReliabilityReport> check(NotificationService n, AppSettings s) async {

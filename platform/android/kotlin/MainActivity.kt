@@ -2,6 +2,7 @@ package br.com.meuremedio.meu_remedio
 
 import android.app.KeyguardManager
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -94,6 +95,34 @@ class MainActivity : FlutterActivity() {
     private fun appDetails() =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
 
+    /**
+     * Abre a tela de "inicialização automática" de fabricantes que impedem um
+     * app fechado de acordar sozinho (Asus, Xiaomi, Oppo, Vivo, Huawei). Sem
+     * essa liberação o alarme dispara, mas o lembrete não aparece. Se nenhuma
+     * tela conhecida existir, abre os detalhes do app.
+     */
+    private fun openAutoStart(): Boolean {
+        val candidates = listOf(
+            Intent().setComponent(ComponentName("com.asus.mobilemanager", "com.asus.mobilemanager.autostart.AutoStartActivity")),
+            Intent().setComponent(ComponentName("com.asus.mobilemanager", "com.asus.mobilemanager.entry.FunctionActivity"))
+                .setData(Uri.parse("mobilemanager://function/entry/AutoStart")),
+            Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
+            Intent().setComponent(ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity")),
+            Intent().setComponent(ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity")),
+            Intent().setComponent(ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")),
+            Intent().setComponent(ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")),
+        )
+        for (i in candidates) {
+            try {
+                startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        open(appDetails())
+        return false
+    }
+
     private fun open(i: Intent, fallback: Intent? = null) {
         try {
             startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -153,6 +182,7 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(true)
                     }
+                    "openAutoStart" -> result.success(openAutoStart())
                     "openAppDetails" -> {
                         open(appDetails())
                         result.success(true)
