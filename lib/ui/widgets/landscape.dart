@@ -344,11 +344,14 @@ class _ScenePainter extends CustomPainter {
     // Sol (dia) ou lua (noite) percorrendo o arco do céu.
     final (sr, ss) = sunTimes(now);
     final hour = now.hour + now.minute / 60 + now.second / 3600;
+    // O arco fica à direita, para o sol e a lua não passarem por trás da
+    // saudação (alinhada à esquerda).
     final horizonY = h * 0.66;
-    final arcH = h * 0.52;
+    final arcH = h * 0.47;
+    double arcX(double p) => w * (0.32 + 0.62 * p);
     if (hour > sr - 0.4 && hour < ss + 0.4) {
       final p = ((hour - sr) / (ss - sr)).clamp(-0.05, 1.05);
-      final c = Offset(w * (0.08 + 0.84 * p), horizonY - math.sin(p.clamp(0.0, 1.0) * math.pi) * arcH);
+      final c = Offset(arcX(p), horizonY - math.sin(p.clamp(0.0, 1.0) * math.pi) * arcH);
       final r = w * 0.065;
       canvas.drawCircle(
         c,
@@ -363,7 +366,7 @@ class _ScenePainter extends CustomPainter {
       final nightLen = 24 - (ss - sr);
       final since = hour >= ss ? hour - ss : hour + 24 - ss;
       final p = (since / nightLen).clamp(0.0, 1.0);
-      final c = Offset(w * (0.12 + 0.76 * p), horizonY - math.sin(p * math.pi) * arcH * 0.9);
+      final c = Offset(arcX(p), horizonY - math.sin(p * math.pi) * arcH * 0.9);
       final r = w * 0.045;
       canvas.drawCircle(
         c,
@@ -372,8 +375,12 @@ class _ScenePainter extends CustomPainter {
           ..shader = RadialGradient(colors: [const Color(0x40DCE6FF), const Color(0x00DCE6FF)])
               .createShader(Rect.fromCircle(center: c, radius: r * 3.2)),
       );
-      canvas.drawCircle(c, r, Paint()..color = const Color(0xFFF4F1E4));
-      canvas.drawCircle(c.translate(r * 0.45, -r * 0.25), r * 0.88, Paint()..color = pal.top.withValues(alpha: 0.92));
+      final crescent = Path.combine(
+        PathOperation.difference,
+        Path()..addOval(Rect.fromCircle(center: c, radius: r)),
+        Path()..addOval(Rect.fromCircle(center: c.translate(r * 0.48, -r * 0.28), radius: r * 0.9)),
+      );
+      canvas.drawPath(crescent, Paint()..color = const Color(0xFFF4F1E4));
     }
 
     // Nuvens.
@@ -502,7 +509,9 @@ class _ScenePainter extends CustomPainter {
         final since = t - (world.blooms[f.key] ?? -10);
         final grow = since < 0 ? 1.0 : Curves.elasticOut.transform((since / 1.1).clamp(0.0, 1.0));
         final r = 6.5 * grow;
-        final petal = Paint()..color = color;
+        // Halo claro para a flor se destacar sobre a colina.
+        canvas.drawCircle(top, r * 2.1, Paint()..color = Colors.white.withValues(alpha: 0.35 * grow));
+        final petal = Paint()..color = Color.lerp(color, Colors.white, 0.12)!;
         final spin = animate ? t * 0.15 + i : i.toDouble();
         for (var k = 0; k < 5; k++) {
           final a = spin + k * 2 * math.pi / 5;
