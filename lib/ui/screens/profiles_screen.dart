@@ -170,7 +170,7 @@ class _SharingScreenState extends State<SharingScreen> {
             ListTile(
               leading: const Icon(Icons.picture_as_pdf_rounded),
               title: Text('PDF — ${p.name}'),
-              subtitle: Text('${inUse.length} medicamento(s), horários e instruções cadastradas'),
+              subtitle: Text('${inUse.length} ${inUse.length == 1 ? 'medicamento' : 'medicamentos'}, horários e instruções cadastradas'),
               enabled: !_busy,
               onTap: () => _run(() async {
                 final f = await ReportService.medicationListPdf(p, inUse, app.schedules);

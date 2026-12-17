@@ -54,7 +54,7 @@ class _PrnScreenState extends State<PrnScreen> {
       initialTime: TimeOfDay.now(),
       helpText: 'Horário da utilização',
     );
-    if (t == null) return;
+    if (t == null || !mounted) return;
     final now = DateTime.now();
     var at = DateTime(now.year, now.month, now.day, t.hour, t.minute);
     if (at.isAfter(now.add(const Duration(minutes: 1)))) at = at.subtract(const Duration(days: 1));

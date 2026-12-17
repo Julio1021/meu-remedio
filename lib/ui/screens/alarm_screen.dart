@@ -54,6 +54,7 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     final app = context.read<AppState>();
     final p = widget.payload;
     if (p.isTest) {
@@ -107,6 +108,7 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
 
   Future<void> _finish(_Done kind, String text) async {
     HapticFeedback.mediumImpact();
+    if (!mounted) return;
     setState(() {
       _done = kind;
       _doneText = text;
@@ -136,9 +138,12 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
     final nav = Navigator.of(context);
     final open = _open;
     HapticFeedback.mediumImpact();
-    for (final d in open) {
-      await app.takeDose(d.med.id!, d.scheduledAt);
-    }
+    final ok = await _guard(() async {
+      for (final d in open) {
+        await app.takeDose(d.med.id!, d.scheduledAt);
+      }
+    });
+    if (!ok) return;
     if (app.settings.phrases) {
       // A frase aparece por cima da tela de alarme; depois volta ao bloqueio.
       final phrase = await app.nextPhrase();
@@ -166,15 +171,34 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
     if (_open.isEmpty) await _finish(_Done.taken, 'Tudo registrado');
   }
 
+  /// Roda uma gravação; se falhar, libera os botões e avisa (em vez de
+  /// deixar a tela travada).
+  Future<bool> _guard(Future<void> Function() work) async {
+    try {
+      await work();
+      return true;
+    } catch (_) {
+      if (mounted) {
+        setState(() => _busy = false);
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Não consegui registrar. Tente de novo.')));
+      }
+      return false;
+    }
+  }
+
   Future<void> _snooze(int minutes) async {
     if (_busy) return;
     setState(() => _busy = true);
     final app = context.read<AppState>();
     DateTime? until;
-    for (final d in _open) {
-      until = await app.snoozeDose(d.med.id!, d.scheduledAt, minutes);
-    }
-    await _finish(_Done.snoozed, until == null ? 'Adiado' : 'Vou lembrar às ${fmtTime(until)}');
+    final ok = await _guard(() async {
+      for (final d in _open) {
+        until = await app.snoozeDose(d.med.id!, d.scheduledAt, minutes);
+      }
+    });
+    if (!ok) return;
+    final u = until;
+    await _finish(_Done.snoozed, u == null ? 'Adiado' : 'Vou lembrar às ${fmtTime(u)}');
   }
 
   Future<void> _skip() async {
@@ -185,9 +209,12 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
     if (!ok || !mounted) return;
     setState(() => _busy = true);
     final app = context.read<AppState>();
-    for (final d in _open) {
-      await app.skipDose(d.med.id!, d.scheduledAt);
-    }
+    final ok2 = await _guard(() async {
+      for (final d in _open) {
+        await app.skipDose(d.med.id!, d.scheduledAt);
+      }
+    });
+    if (!ok2) return;
     await _finish(_Done.skipped, 'Registrado como não tomado');
   }
 
@@ -195,7 +222,10 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
   Widget build(BuildContext context) {
     final open = _open;
     final late = open.isNotEmpty && _now.isAfter(widget.payload.scheduledAt.add(const Duration(minutes: 15)));
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    // Com fonte muito grande o relógio e os botões não cabem: limita a 130%.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: PopScope(
         canPop: true,
@@ -236,7 +266,9 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
                             fontSize: 13,
                           )),
                       const SizedBox(height: 4),
-                      Text(fmtTime(_now),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(fmtTime(_now),
                           style: const TextStyle(
                             fontFamily: appFont,
                             color: Colors.white,
@@ -246,6 +278,7 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
                             height: 1.05,
                             fontFeatures: [FontFeature.tabularFigures()],
                           )),
+                      ),
                       Text(fmtLongDate(_now),
                           style: TextStyle(fontFamily: appFont, color: Colors.white.withValues(alpha: 0.75), fontWeight: FontWeight.w600)),
                       const SizedBox(height: 18),
@@ -310,6 +343,7 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

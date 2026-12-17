@@ -46,7 +46,7 @@ class ProfileHubScreen extends StatelessWidget {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(p.name, style: context.tt.titleLarge),
-                      Text('${p.relation} • ${app.meds.length} remédio(s)', style: context.tt.bodySmall),
+                      Text('${p.relation} • ${app.meds.length} ${app.meds.length == 1 ? 'remédio' : 'remédios'}', style: context.tt.bodySmall),
                     ]),
                   ),
                   Text(app.profiles.length > 1 ? 'Trocar' : 'Perfis', style: context.tt.labelLarge?.copyWith(color: context.cs.primary)),
@@ -65,7 +65,7 @@ class ProfileHubScreen extends StatelessWidget {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('Garantia dos lembretes', style: context.tt.titleMedium),
-                      Text(problems > 0 ? '$problems ajuste(s) para o alarme nunca falhar' : 'Tudo pronto para os alarmes tocarem',
+                      Text(problems > 0 ? (problems == 1 ? '1 ajuste para o alarme nunca falhar' : '$problems ajustes para o alarme nunca falhar') : 'Tudo pronto para os alarmes tocarem',
                           style: context.tt.bodySmall),
                     ]),
                   ),

@@ -53,7 +53,7 @@ class StockScreen extends StatelessWidget {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(m.displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
                           Text(
-                            est.daysLeft == null ? 'Sem consumo programado' : 'Estimativa: ~${est.daysLeft!.floor()} dia(s)',
+                            est.daysLeft == null ? 'Sem consumo programado' : 'Estimativa: ~${_days(est.daysLeft!)}',
                             style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
                           ),
                           if (expSoon)
@@ -179,7 +179,7 @@ class _StockDetailScreenState extends State<StockDetailScreen> {
             Text(
               est.daysLeft == null
                   ? 'Sem consumo programado no momento.'
-                  : 'Dura cerca de ${est.daysLeft!.floor()} dia(s), até ${fmtDate(est.runOutDate!)}',
+                  : 'Dura cerca de ${_days(est.daysLeft!)}, até ${fmtDate(est.runOutDate!)}',
               textAlign: TextAlign.center,
               style: context.tt.titleSmall,
             ),
@@ -238,3 +238,5 @@ class _MoveButton extends StatelessWidget {
         ]),
       );
 }
+
+String _days(double d) => d.floor() == 1 ? '1 dia' : '${d.floor()} dias';

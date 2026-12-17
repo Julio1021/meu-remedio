@@ -236,7 +236,7 @@ class _Summary extends StatelessWidget {
         const SizedBox(width: 16),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(r == null ? 'Conferindo…' : (ok ? 'Lembretes protegidos' : '${r.problems} ajuste(s) pendente(s)'),
+            Text(r == null ? 'Conferindo…' : (ok ? 'Lembretes protegidos' : (r.problems == 1 ? '1 ajuste pendente' : '${r.problems} ajustes pendentes')),
                 style: const TextStyle(fontFamily: appFont, color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
             Text(
@@ -245,7 +245,7 @@ class _Summary extends StatelessWidget {
                   : (ok
                       ? (next == null
                           ? 'Nenhuma dose futura programada.'
-                          : 'Próximo alarme: ${fmtWeekdayShort(next)} ${fmtTime(next)} • ${r.scheduled} programado(s)')
+                          : 'Próximo alarme: ${fmtWeekdayShort(next)} ${fmtTime(next)} • ${r.scheduled} ${r.scheduled == 1 ? 'lembrete programado' : 'lembretes programados'}')
                       : 'Resolva os itens abaixo para o alarme nunca falhar.'),
               style: TextStyle(fontFamily: appFont, color: Colors.white.withValues(alpha: 0.88), fontWeight: FontWeight.w600, fontSize: 13.5),
             ),

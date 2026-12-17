@@ -72,6 +72,10 @@ DayMark markForDay(List<DoseView> doses, DateTime day, DateTime now) {
   if (allTaken) return DayMark.allTaken;
   if (hasMissed) return DayMark.missed;
   if (dayOnly(day).isAfter(dayOnly(now))) return DayMark.future;
+  // Hoje, com as doses restantes ainda por vir (nada atrasado): está em dia.
+  final upcoming = doses.every((d) =>
+      d.status == DoseStatus.taken || d.status == DoseStatus.cancelled || d.status == DoseStatus.pending || d.status == DoseStatus.next);
+  if (upcoming) return DayMark.future;
   return DayMark.partial;
 }
 

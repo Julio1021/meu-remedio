@@ -185,6 +185,7 @@ class _MedicationFormScreenState extends State<MedicationFormScreen> {
       final dir = await getApplicationDocumentsDirectory();
       final dest = File('${dir.path}/med_${DateTime.now().millisecondsSinceEpoch}.jpg');
       await File(x.path).copy(dest.path);
+      if (!mounted) return;
       setState(() => _photo = dest.path);
     } catch (e) {
       if (mounted) showSnack(context, 'Não foi possível obter a imagem.');
@@ -235,7 +236,13 @@ class _MedicationFormScreenState extends State<MedicationFormScreen> {
     Schedule? sched;
     if (!_prn) {
       final today = dayOnly(now);
-      final effFrom = _start.isAfter(today) ? DateTime(_start.year, _start.month, _start.day) : today;
+      // Remédio novo que começa hoje: os horários que já passaram há mais de
+      // 1 h não entram como "não registrado" (ainda dá para marcar a dose
+      // que acabou de passar).
+      final recent = DateTime(now.year, now.month, now.day, now.hour, now.minute).subtract(const Duration(hours: 1));
+      final effFrom = _start.isAfter(today)
+          ? DateTime(_start.year, _start.month, _start.day)
+          : (_isEdit || recent.isBefore(today) ? today : recent);
       sched = Schedule(
         medicationId: clean.id ?? 0,
         kind: _preset == _Preset.interval ? ScheduleKind.interval : ScheduleKind.fixed,
@@ -262,8 +269,9 @@ class _MedicationFormScreenState extends State<MedicationFormScreen> {
       messenger.showSnackBar(SnackBar(
           content: Text(_isEdit ? 'Alterações salvas. Lembretes reprogramados.' : '${clean.displayName} cadastrado. Lembretes programados.')));
     } catch (e) {
+      if (!mounted) return;
       setState(() => _saving = false);
-      if (mounted) showSnack(context, 'Não foi possível salvar: $e');
+      showSnack(context, 'Não foi possível salvar: $e');
     }
   }
 

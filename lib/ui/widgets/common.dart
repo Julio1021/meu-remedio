@@ -467,6 +467,18 @@ void showSnack(BuildContext context, String msg, {VoidCallback? onUndo}) {
   ));
 }
 
+/// Horário [hour]:[minute] mais próximo de [ref] (no dia anterior, no mesmo
+/// dia ou no seguinte) que já tenha passado. Assim, uma dose das 23:00
+/// tomada à 00:30 fica no dia certo. Nulo se o horário ainda não chegou.
+DateTime? pastTimeNear(DateTime ref, int hour, int minute, {DateTime? now}) {
+  final limit = (now ?? DateTime.now()).add(const Duration(minutes: 1));
+  final options = [
+    for (final k in const [-1, 0, 1]) DateTime(ref.year, ref.month, ref.day + k, hour, minute),
+  ].where((x) => !x.isAfter(limit)).toList()
+    ..sort((a, b) => a.difference(ref).abs().compareTo(b.difference(ref).abs()));
+  return options.isEmpty ? null : options.first;
+}
+
 /// Comemora uma confirmação: frase animada (ou aviso simples, se as frases
 /// estiverem desligadas), sempre com opção de desfazer.
 Future<void> celebrateDose(
@@ -543,9 +555,12 @@ class DoseTile extends StatelessWidget {
         onTap: () => showDoseSheet(context, d),
         child: Row(children: [
           SizedBox(
-            width: 54,
+            // Cresce com a fonte do aparelho para a hora não quebrar em duas linhas.
+            width: MediaQuery.textScalerOf(context).scale(50).clamp(54.0, 84.0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(fmtTime(d.scheduledAt),
+                  maxLines: 1,
+                  softWrap: false,
                   style: context.tt.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     color: closed ? t.ink3 : null,
@@ -694,9 +709,13 @@ Future<void> showDoseSheet(BuildContext context, DoseView d) async {
               ),
               action(Icons.edit_calendar_rounded, 'Tomei em outro horário', () async {
                 final t = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(d.scheduledAt));
-                if (t == null) return;
-                final at = DateTime(d.scheduledAt.year, d.scheduledAt.month, d.scheduledAt.day, t.hour, t.minute);
-                if (context.mounted) await quickTake(context, d, at: at);
+                if (t == null || !context.mounted) return;
+                final at = pastTimeNear(d.scheduledAt, t.hour, t.minute);
+                if (at == null) {
+                  showSnack(context, 'Esse horário ainda não chegou.');
+                  return;
+                }
+                await quickTake(context, d, at: at);
               }),
               action(Icons.snooze_rounded, 'Adiar', () async {
                 final m = await showModalBottomSheet<int>(
