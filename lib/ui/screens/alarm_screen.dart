@@ -47,7 +47,7 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
   }
 
   Future<void> _init() async {
-    _overLock = await SystemBridge.isKeyguardLocked();
+    _overLock = await SystemBridge.wasLockedAtAlarm() || await SystemBridge.isKeyguardLocked();
     await SystemBridge.setShowOverLockScreen(true);
     await _load();
   }
@@ -119,7 +119,10 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
 
   Future<void> _takeAll() async {
     if (_busy) return;
-    if (widget.payload.isTest) return _finish(_Done.taken, 'O alarme funciona!');
+    if (widget.payload.isTest) {
+      await context.read<AppState>().notifications.plugin.cancel(NotificationService.testId);
+      return _finish(_Done.taken, 'O alarme funciona!');
+    }
     setState(() => _busy = true);
     final app = context.read<AppState>();
     final open = _open;

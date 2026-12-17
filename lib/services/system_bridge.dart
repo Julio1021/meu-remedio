@@ -43,6 +43,9 @@ class SystemBridge {
   /// enquanto a tela de alarme da dose está aberta.
   static Future<void> setShowOverLockScreen(bool on) => _call<bool>('setShowOverLockScreen', on);
 
+  /// Se o alarme abriu o app com a tela bloqueada (consulta uma única vez).
+  static Future<bool> wasLockedAtAlarm() async => await _call<bool>('wasLockedAtAlarm') ?? false;
+
   /// Manda o app para o fundo (volta à tela bloqueada após responder).
   static Future<void> moveToBack() => _call<bool>('moveToBack');
 }

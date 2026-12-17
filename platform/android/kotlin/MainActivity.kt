@@ -15,6 +15,9 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
 
+    /** Se a tela estava bloqueada quando o alarme abriu o app. */
+    private var lockedAtAlarm = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showOverLockIfAlarm(intent)
@@ -27,7 +30,11 @@ class MainActivity : FlutterActivity() {
 
     /** Aberto pela notificação de dose (inclusive em tela cheia): mostra sobre a tela bloqueada. */
     private fun showOverLockIfAlarm(i: Intent?) {
-        if (i?.action == "SELECT_NOTIFICATION") setOverLock(true)
+        if (i?.action == "SELECT_NOTIFICATION") {
+            val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+            lockedAtAlarm = km.isKeyguardLocked
+            setOverLock(true)
+        }
     }
 
     private fun setOverLock(on: Boolean) {
@@ -102,7 +109,12 @@ class MainActivity : FlutterActivity() {
                         setOverLock(call.arguments as? Boolean ?: false)
                         result.success(true)
                     }
+                    "wasLockedAtAlarm" -> {
+                        result.success(lockedAtAlarm)
+                        lockedAtAlarm = false
+                    }
                     "moveToBack" -> {
+                        setOverLock(false)
                         moveTaskToBack(true)
                         result.success(true)
                     }
