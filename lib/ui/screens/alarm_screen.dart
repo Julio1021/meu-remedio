@@ -11,6 +11,7 @@ import '../../domain/schedule_engine.dart';
 import '../../services/notification_service.dart';
 import '../../services/system_bridge.dart';
 import '../../state/app_state.dart';
+import '../widgets/celebration.dart';
 import '../widgets/common.dart';
 
 /// Tela de alarme da dose: abre ao tocar na notificação ou, com a tela
@@ -132,9 +133,24 @@ class _DoseAlarmScreenState extends State<DoseAlarmScreen> {
     }
     setState(() => _busy = true);
     final app = context.read<AppState>();
+    final nav = Navigator.of(context);
     final open = _open;
+    HapticFeedback.mediumImpact();
     for (final d in open) {
       await app.takeDose(d.med.id!, d.scheduledAt);
+    }
+    if (app.settings.phrases) {
+      // A frase aparece por cima da tela de alarme; depois volta ao bloqueio.
+      final phrase = await app.nextPhrase();
+      await showCelebration(nav,
+          phrase: phrase,
+          headline: open.length > 1 ? '${open.length} doses registradas' : 'Dose registrada',
+          detail: open.map((d) => d.med.displayName).join(' • '),
+          reduceMotion: app.settings.reduceMotion);
+      if (!mounted) return;
+      if (_overLock) await SystemBridge.moveToBack();
+      if (nav.canPop()) nav.pop();
+      return;
     }
     await _finish(_Done.taken, open.length > 1 ? '${open.length} doses registradas' : 'Dose registrada');
   }

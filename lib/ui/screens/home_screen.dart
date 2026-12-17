@@ -559,11 +559,20 @@ class _NowCard extends StatelessWidget {
                   onPressed: () async {
                     if (group.length == 1) return quickTake(context, first);
                     final app = context.read<AppState>();
+                    final nav = Navigator.of(context);
+                    final messenger = ScaffoldMessenger.of(context);
                     HapticFeedback.mediumImpact();
                     for (final d in group) {
                       await app.takeDose(d.med.id!, d.scheduledAt);
                     }
-                    if (context.mounted) showSnack(context, '${group.length} doses registradas.');
+                    await celebrateDose(nav, messenger, app,
+                        headline: '${group.length} doses registradas',
+                        detail: group.map((d) => d.med.name).join(' • '),
+                        onUndo: () async {
+                          for (final d in group) {
+                            await app.undoDose(d.med.id!, d.scheduledAt);
+                          }
+                        });
                   },
                   icon: const Icon(Icons.check_rounded, size: 24),
                   label: Text(group.length > 1 ? 'Tomei as ${group.length}' : 'Tomei'),

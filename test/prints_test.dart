@@ -31,6 +31,8 @@ import 'package:meu_remedio/ui/screens/reports_screen.dart';
 import 'package:meu_remedio/ui/screens/settings_screen.dart';
 import 'package:meu_remedio/ui/screens/stock_detail_screen.dart';
 import 'package:meu_remedio/ui/widgets/landscape.dart';
+import 'package:meu_remedio/ui/widgets/celebration.dart';
+import 'package:meu_remedio/data/phrases.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -174,6 +176,30 @@ void main() {
       await tester.pumpWidget(_wrap(app, const MainShell(), mode: dark ? ThemeMode.dark : ThemeMode.light));
       await _shot(tester, name, height: 900);
       LandscapeDebug.fixedTime = null;
+    }, skip: !_enabled);
+  }
+
+  for (var i = 0; i < 6; i++) {
+    testWidgets('frase $i', (tester) async {
+      final app = await _makeState(tester);
+      final ph = allPhrases[(i * 89 + 7) % allPhrases.length];
+      await tester.pumpWidget(_wrap(
+        app,
+        CelebrationScreen(
+          phrase: ph,
+          headline: 'Dose registrada',
+          detail: 'Losartana 50 mg • 08:04',
+          onUndo: () {},
+          background: i,
+          textStyle: i % celebrationTextStyles,
+          palette: (i * 3) % 8,
+        ),
+      ));
+      tester.view.physicalSize = const Size(780, 1688);
+      tester.view.devicePixelRatio = 2.0;
+      await tester.pump(const Duration(milliseconds: 2800));
+      await tester.pump(const Duration(milliseconds: 400));
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('prints/frase-$i.png'));
     }, skip: !_enabled);
   }
 

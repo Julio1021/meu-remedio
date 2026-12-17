@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:meu_remedio/core/formatters.dart';
+import 'package:meu_remedio/data/phrases.dart';
 import 'package:meu_remedio/data/models.dart';
 import 'package:meu_remedio/domain/analytics.dart';
 import 'package:meu_remedio/domain/schedule_engine.dart';
@@ -113,6 +114,25 @@ void main() {
       );
       expect(rules.derive(t, rec, DateTime(2026, 11, 5, 8, 20)), DoseStatus.snoozed);
       expect(rules.derive(t, rec, DateTime(2026, 11, 5, 8, 40)), DoseStatus.late);
+    });
+  });
+
+  group('Frases', () {
+    test('mais de 500, todas diferentes', () {
+      expect(allPhrases.length, greaterThanOrEqualTo(500));
+      expect(allPhrases.map((p) => p.text).toSet().length, allPhrases.length);
+    });
+
+    test('não repete as últimas exibidas', () {
+      var recent = <int>[];
+      final seen = <int>[];
+      for (var i = 0; i < PhrasePicker.memory; i++) {
+        final p = PhrasePicker.pick(recent);
+        expect(recent.contains(p.id), isFalse);
+        recent = PhrasePicker.remember(recent, p.id);
+        seen.add(p.id);
+      }
+      expect(seen.toSet().length, PhrasePicker.memory);
     });
   });
 

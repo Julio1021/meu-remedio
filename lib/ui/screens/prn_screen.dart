@@ -58,9 +58,11 @@ class _PrnScreenState extends State<PrnScreen> {
     final now = DateTime.now();
     var at = DateTime(now.year, now.month, now.day, t.hour, t.minute);
     if (at.isAfter(now.add(const Duration(minutes: 1)))) at = at.subtract(const Duration(days: 1));
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     await app.logPrn(m.id!, at);
     await _load();
-    if (mounted) showSnack(context, 'Uso de ${m.displayName} registrado às ${fmtTime(at)}.');
+    await celebrateDose(nav, messenger, app, headline: 'Uso registrado', detail: '${m.displayName} • ${fmtTime(at)}');
   }
 
   @override

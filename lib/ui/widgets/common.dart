@@ -11,6 +11,7 @@ import '../../data/models.dart';
 import '../../domain/schedule_engine.dart';
 import '../../services/dose_service.dart';
 import '../../state/app_state.dart';
+import 'celebration.dart';
 
 // ============================================================== estrutura
 
@@ -466,21 +467,42 @@ void showSnack(BuildContext context, String msg, {VoidCallback? onUndo}) {
   ));
 }
 
-/// Registra a dose como tomada, com vibração curta e opção de desfazer.
-Future<void> quickTake(BuildContext context, DoseView d) async {
+/// Comemora uma confirmação: frase animada (ou aviso simples, se as frases
+/// estiverem desligadas), sempre com opção de desfazer.
+Future<void> celebrateDose(
+  NavigatorState nav,
+  ScaffoldMessengerState messenger,
+  AppState app, {
+  required String detail,
+  VoidCallback? onUndo,
+  String headline = 'Dose registrada',
+}) async {
+  if (!app.settings.phrases) {
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      content: Text('$headline: $detail'),
+      action: onUndo == null ? null : SnackBarAction(label: 'DESFAZER', onPressed: onUndo),
+    ));
+    return;
+  }
+  final phrase = await app.nextPhrase();
+  await showCelebration(nav, phrase: phrase, headline: headline, detail: detail, onUndo: onUndo, reduceMotion: app.settings.reduceMotion);
+}
+
+/// Registra a dose como tomada e comemora com uma frase.
+Future<void> quickTake(BuildContext context, DoseView d, {DateTime? at}) async {
   final app = context.read<AppState>();
   final messenger = ScaffoldMessenger.of(context);
+  final nav = Navigator.of(context);
   HapticFeedback.mediumImpact();
-  final res = await app.takeDose(d.med.id!, d.scheduledAt);
-  messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(SnackBar(
-    content: Text(res == ConfirmResult.alreadyTaken
-        ? 'Esta dose já estava registrada.'
-        : '${d.med.displayName}: tomado às ${fmtTime(DateTime.now())}.'),
-    action: res == ConfirmResult.alreadyTaken
-        ? null
-        : SnackBarAction(label: 'DESFAZER', onPressed: () => app.undoDose(d.med.id!, d.scheduledAt)),
-  ));
+  final res = await app.takeDose(d.med.id!, d.scheduledAt, at: at);
+  if (res == ConfirmResult.alreadyTaken) {
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(const SnackBar(content: Text('Esta dose já estava registrada.')));
+    return;
+  }
+  await celebrateDose(nav, messenger, app,
+      detail: '${d.med.displayName} • ${fmtTime(at ?? DateTime.now())}', onUndo: () => app.undoDose(d.med.id!, d.scheduledAt));
 }
 
 // ================================================================ doses
@@ -666,8 +688,7 @@ Future<void> showDoseSheet(BuildContext context, DoseView d) async {
                 final t = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(d.scheduledAt));
                 if (t == null) return;
                 final at = DateTime(d.scheduledAt.year, d.scheduledAt.month, d.scheduledAt.day, t.hour, t.minute);
-                await app.takeDose(d.med.id!, d.scheduledAt, at: at);
-                if (context.mounted) showSnack(context, 'Registrado como tomado às ${fmtTime(at)}.');
+                if (context.mounted) await quickTake(context, d, at: at);
               }),
               action(Icons.snooze_rounded, 'Adiar', () async {
                 final m = await showModalBottomSheet<int>(

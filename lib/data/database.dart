@@ -128,6 +128,15 @@ class AppDatabase {
     await b.commit(noResult: true);
   }
 
+  /// Valor livre guardado na tabela de ajustes (ex.: frases já exibidas).
+  Future<String?> getRaw(String key) async {
+    final r = await db.query('settings', where: 'key = ?', whereArgs: [key]);
+    return r.isEmpty ? null : r.first['value'] as String?;
+  }
+
+  Future<void> setRaw(String key, String value) =>
+      db.insert('settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
+
   // ---------------------------------------------------------------- profiles
   Future<List<Profile>> profiles() async =>
       (await db.query('profiles', orderBy: 'id')).map(Profile.fromMap).toList();

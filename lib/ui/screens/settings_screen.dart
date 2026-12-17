@@ -87,6 +87,13 @@ class SettingsScreen extends StatelessWidget {
             onChanged: (v) => set(s.copyWith(landscape: v)),
           ),
           SwitchTile(
+            icon: Icons.format_quote_rounded,
+            title: 'Frases ao confirmar',
+            subtitle: 'Uma frase animada a cada dose tomada (mais de 500)',
+            value: s.phrases,
+            onChanged: (v) => set(s.copyWith(phrases: v)),
+          ),
+          SwitchTile(
             icon: Icons.motion_photos_off_outlined,
             title: 'Reduzir animações',
             value: s.reduceMotion,

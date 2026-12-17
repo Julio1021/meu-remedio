@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/formatters.dart';
 import '../data/database.dart';
 import '../data/models.dart';
+import '../data/phrases.dart';
 import '../data/settings.dart';
 import '../domain/schedule_engine.dart';
 import '../services/backup_service.dart';
@@ -255,6 +256,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (s.effectiveTo == null) return s;
     }
     return list.isEmpty ? null : list.last;
+  }
+
+  // ------------------------------------------------------------ frases
+  /// Sorteia a próxima frase sem repetir as últimas exibidas.
+  Future<Phrase> nextPhrase() async {
+    final raw = await db.getRaw('recentPhrases') ?? '';
+    final recent = raw.isEmpty ? <int>[] : raw.split(',').map(int.tryParse).whereType<int>().toList();
+    final p = PhrasePicker.pick(recent);
+    await db.setRaw('recentPhrases', PhrasePicker.remember(recent, p.id).join(','));
+    return p;
   }
 
   // ------------------------------------------------------------ doses
