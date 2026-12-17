@@ -36,6 +36,11 @@ jobs:
 
       - name: Compilar as três versões (mesma assinatura de teste)
         run: |
+          # Chave de teste descartável, a mesma nas três versões, para o
+          # Android aceitar a atualização por cima (não é a chave do app).
+          export MR_KEYSTORE_PATH="$RUNNER_TEMP/teste.jks" MR_KEYSTORE_PASSWORD=teste123
+          keytool -genkeypair -keystore "$MR_KEYSTORE_PATH" -storepass teste123 -keypass teste123 \
+            -alias meuremedio -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Teste" -noprompt
           build() { # $1 = pasta, $2 = arquivo de saída, $3 = define extra
             ( cd "$1" &&
               flutter create --org br.com.meuremedio --project-name meu_remedio --platforms=android . >/dev/null &&

@@ -9,25 +9,28 @@ mkdir -p $OUT
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 canais() { # $1 = nome do arquivo
   adb shell dumpsys notification --noredact > "$OUT/dump-$1.txt"
-  grep -oE "NotificationChannel\{mId='[^']+', mName=[^,]*, mDescription=[^,]*, mImportance=[0-9]+" "$OUT/dump-$1.txt" \
-    | grep -E "dose|avisos|resumo" | sed -E "s/, mDescription=[^,]*//" | sort -u > "$OUT/canais-$1.txt"
+  grep -oE "mId='[^']+'[^}]{0,600}" "$OUT/dump-$1.txt" | grep -E "^mId='(dose|avisos|resumo)" \
+    | grep -oE "mId='[^']+'|mImportance=[0-9]+|mSound=[^,]+|mDeleted=[a-z]+" | paste -sd' ' | sed "s/ mId=/\nmId=/g" > "$OUT/canais-$1.txt"
   echo "===== CANAIS $1 ====="; cat "$OUT/canais-$1.txt"
   grep -c "deleted=true\|mDeleted=true" "$OUT/dump-$1.txt" || true
 }
+inst() { adb install "$@" 2>&1 | tee -a $OUT/instalacoes.txt | grep -q Success || { echo "FALHA NA INSTALACAO $*"; echo "FALHA $*" >> $OUT/instalacoes.txt; }; }
 abrir() { adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; adb shell am start -W -n $PKG/.MainActivity; }
 adb wait-for-device
 adb shell settings put global window_animation_scale 0
 
 # ---------- A ----------
-adb install app-268.apk
+inst app-268.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
 abrir; sleep 25; shot A1-268-aberto
 canais A1-268
-adb install -r app-122.apk
+inst -r app-122.apk
 abrir; sleep 20; shot A2-122-aberto
 canais A2-122
-adb install -r app-autotest.apk
+adb logcat -d > $OUT/logcat-A-268-122.txt
+echo "===== ERROS 268/122 ====="; grep -iE "FATAL|AndroidRuntime|E/flutter|Falha|No Channel" $OUT/logcat-A-268-122.txt | head -30
+inst -r app-autotest.apk
 adb logcat -c
 abrir; sleep 25; shot A3-nova-aberta
 canais A3-nova
@@ -55,11 +58,11 @@ echo "===== NOTIFICACOES A2 ====="; grep -E "pkg=$PKG|android.title=|channel=" $
 
 # ---------- B ----------
 adb uninstall $PKG
-adb install app-268.apk
+inst app-268.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 abrir; sleep 25
 canais B1-268
-adb install -r app-autotest.apk
+inst -r app-autotest.apk
 adb logcat -c
 abrir; sleep 25; shot B2-nova-aberta
 canais B2-nova
