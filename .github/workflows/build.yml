@@ -99,6 +99,11 @@ jobs:
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk meu-remedio.apk
           gh release delete ultima -y --cleanup-tag 2>/dev/null || true
-          gh release create ultima meu-remedio.apk --title "Última versão (build ${{ steps.ver.outputs.n }})" \
-            --notes "Baixe o meu-remedio.apk no celular e toque para instalar. Gerado a partir do commit ${GITHUB_SHA::7}." --latest
+          for n in 1 2 3 4 5 6; do
+            gh release create ultima meu-remedio.apk --title "Última versão (build ${{ steps.ver.outputs.n }})" \
+              --notes "Baixe o meu-remedio.apk no celular e toque para instalar. Gerado a partir do commit ${GITHUB_SHA::7}." --latest && break
+            echo "Tag ainda sendo removida; tentando de novo ($n)"; sleep 10
+            gh release delete ultima -y --cleanup-tag 2>/dev/null || true
+          done
+          gh release view ultima > /dev/null
 
