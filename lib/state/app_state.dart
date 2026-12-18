@@ -12,6 +12,7 @@ import '../domain/schedule_engine.dart';
 import '../services/backup_service.dart';
 import '../services/dose_service.dart';
 import '../services/notification_service.dart';
+import '../services/native_alarms.dart';
 import '../services/reliability.dart';
 
 /// Estado global do app. Mantém o perfil ativo, seus medicamentos e as doses
@@ -85,6 +86,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _startTicker();
     ready = true;
     notifyListeners();
+    unawaited(NativeAlarms.setGuardian(settings.guardian));
     unawaited(refresh(reschedule: true));
   }
 
@@ -120,6 +122,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       () async {
         await notifications.refreshTimeZone();
         settings = await db.loadSettings();
+        await NativeAlarms.setGuardian(settings.guardian);
         await refresh(reschedule: true);
       }();
     }
@@ -406,6 +409,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   // ----------------------------------------------------------- ajustes
   Future<void> updateSettings(AppSettings s, {bool reschedule = false}) async {
+    if (!testMode && s.guardian != settings.guardian) unawaited(NativeAlarms.setGuardian(s.guardian));
     settings = s;
     await db.saveSettings(s);
     notifyListeners();

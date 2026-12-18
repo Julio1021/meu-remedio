@@ -14,6 +14,7 @@ adb logcat -c
 adb shell am start -W -n $PKG/.MainActivity
 sleep 25
 shot 1-app-aberto
+adb shell dumpsys activity services $PKG > $OUT/servicos-1.txt
 adb shell input keyevent KEYCODE_HOME
 sleep 2
 adb shell input keyevent KEYCODE_SLEEP
@@ -24,12 +25,18 @@ adb shell dumpsys notification --noredact > $OUT/notif-1.txt
 python3 tool/tap_text.py "funcionou" || true
 sleep 5
 adb shell input keyevent KEYCODE_SLEEP
+# Simula o celular em soneca profunda (Doze), como na gaveta à noite.
+adb shell dumpsys battery unplug
+adb shell dumpsys deviceidle force-idle
 sleep 55
 shot 3-dose-tela-bloqueada
 python3 tool/tap_text.py "tomei" || true
 sleep 5
 shot 4-depois-de-tomei
 adb shell dumpsys notification --noredact > $OUT/notif-2.txt
+adb shell dumpsys deviceidle unforce
+adb shell dumpsys battery reset
+adb shell dumpsys activity services $PKG > $OUT/servicos-2.txt
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell am start -W -n $PKG/.MainActivity
@@ -38,6 +45,7 @@ shot 5-app-depois
 adb logcat -d > $OUT/logcat.txt
 echo "===== AUTOTEST ====="; grep -E "AUTOTEST|Falha" $OUT/logcat.txt | head -40
 echo "===== MOTOR NATIVO ====="; grep -E "MeuRemedioAlarme" $OUT/logcat.txt | head -40
+echo "===== PROTECAO ====="; grep -E "GuardianService|isForeground|foregroundServiceType" $OUT/servicos-1.txt $OUT/servicos-2.txt | head -10
 echo "===== ERROS ====="; grep -iE "FATAL|AndroidRuntime|E/flutter|dexterous" $OUT/logcat.txt | head -40
 echo "===== NOTIFICACOES 1 ====="; grep -E "pkg=$PKG|android.title=" $OUT/notif-1.txt | head -20
 echo "===== NOTIFICACOES 2 ====="; grep -E "pkg=$PKG|android.title=" $OUT/notif-2.txt | head -20

@@ -17,6 +17,9 @@ class AlarmReceiver : BroadcastReceiver() {
         try {
             wakeLock.acquire(15_000)
             AlarmEngine.deliver(context, JSONObject(raw))
+            // Se o celular tinha derrubado a proteção, ela volta aqui (o
+            // Android permite iniciar o serviço a partir de um despertador).
+            GuardianService.start(context)
         } catch (e: Exception) {
             Log.e(AlarmEngine.TAG, "falha ao entregar lembrete: $e")
         } finally {
@@ -41,5 +44,6 @@ class AlarmBootReceiver : BroadcastReceiver() {
                 AlarmEngine.rearmAll(context, "permissão de alarme exato mudou")
             else -> AlarmEngine.rearmAll(context, action)
         }
+        GuardianService.start(context)
     }
 }

@@ -108,6 +108,14 @@ class _ReliabilityScreenState extends State<ReliabilityScreen> with WidgetsBindi
           ),
           const SectionTitle('Como o lembrete toca'),
           SettingsGroup(children: [
+            if (Platform.isAndroid)
+              SwitchTile(
+                icon: Icons.shield_moon_rounded,
+                title: 'Proteção com a tela desligada',
+                subtitle: 'Mantém o app ativo para o celular não bloquear os lembretes. Fica um aviso discreto "Lembretes protegidos".',
+                value: s.guardian,
+                onChanged: (v) => set(s.copyWith(guardian: v)),
+              ),
             SwitchTile(
               icon: Icons.alarm_rounded,
               title: 'Som de alarme',

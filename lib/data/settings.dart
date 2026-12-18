@@ -45,6 +45,10 @@ class AppSettings {
   /// Cartão "Reflexão do dia" na tela Hoje.
   final bool dailyReflection;
 
+  /// Proteção dos lembretes: serviço discreto que mantém o app ativo para
+  /// os alarmes tocarem com a tela desligada (Asus, Xiaomi etc.).
+  final bool guardian;
+
   const AppSettings({
     this.themeMode = ThemeMode.system,
     this.textScale = 1.0,
@@ -71,6 +75,7 @@ class AppSettings {
     this.phrases = true,
     this.customSound = false,
     this.dailyReflection = true,
+    this.guardian = true,
   });
 
   AppSettings copyWith({
@@ -99,6 +104,7 @@ class AppSettings {
     bool? phrases,
     bool? customSound,
     bool? dailyReflection,
+    bool? guardian,
   }) =>
       AppSettings(
         themeMode: themeMode ?? this.themeMode,
@@ -126,6 +132,7 @@ class AppSettings {
         phrases: phrases ?? this.phrases,
         customSound: customSound ?? this.customSound,
         dailyReflection: dailyReflection ?? this.dailyReflection,
+        guardian: guardian ?? this.guardian,
       );
 
   Map<String, String> toKv() => {
@@ -156,6 +163,7 @@ class AppSettings {
         // começa desligado e só vale se a pessoa escolher.
         'mrSound': '$customSound',
         'dailyReflection': '$dailyReflection',
+        'guardian': '$guardian',
       };
 
   /// Só o que muda os lembretes agendados (tema, fonte e frases não contam).
@@ -197,6 +205,7 @@ class AppSettings {
       // usam as categorias de sempre, como na versão que funcionava.
       customSound: false,
       dailyReflection: b('dailyReflection', d.dailyReflection),
+      guardian: b('guardian', d.guardian),
     );
   }
 }

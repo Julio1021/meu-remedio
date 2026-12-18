@@ -54,6 +54,15 @@ class NativeAlarms {
     } catch (_) {}
   }
 
+  /// Liga/desliga a proteção dos lembretes (serviço discreto que mantém o
+  /// app vivo com a tela desligada). Chamar com o app aberto.
+  static Future<void> setGuardian(bool on) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _ch.invokeMethod<bool>('setGuardian', on);
+    } catch (_) {}
+  }
+
   /// Diagnóstico: quantos lembretes estão gravados/armados no Android.
   static Future<Map<String, Object?>> diag() async {
     if (!Platform.isAndroid) return const {};

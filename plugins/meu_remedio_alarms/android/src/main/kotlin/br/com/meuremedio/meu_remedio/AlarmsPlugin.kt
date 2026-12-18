@@ -63,6 +63,10 @@ class AlarmsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     result.success(true)
                 }
                 "diag" -> result.success(AlarmEngine.diag(ctx))
+                "setGuardian" -> {
+                    GuardianService.setEnabled(ctx, call.arguments as? Boolean ?: true)
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         } catch (e: Exception) {

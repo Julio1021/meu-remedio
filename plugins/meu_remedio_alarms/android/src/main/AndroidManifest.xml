@@ -1,6 +1,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Proteção dos lembretes (serviço em primeiro plano discreto) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
     <!-- Motor nativo de lembretes: entrega da dose e rearmação -->
     <application>
+        <service
+            android:name="br.com.meuremedio.meu_remedio.GuardianService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Mantém ativos os lembretes de medicamentos do usuário para que toquem no horário com a tela desligada." />
+        </service>
         <receiver
             android:exported="false"
             android:name="br.com.meuremedio.meu_remedio.AlarmReceiver" />

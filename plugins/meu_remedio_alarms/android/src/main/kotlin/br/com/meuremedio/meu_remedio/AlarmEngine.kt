@@ -298,6 +298,7 @@ object AlarmEngine {
             "plano sincronizado: ${planned.size} lembretes (${toArm.size} rearmados), " +
                 "${obsolete.size} cancelados, exato=$exact, ${System.currentTimeMillis() - started}ms"
         )
+        GuardianService.refresh(context)
         return mapOf("armed" to planned.size, "exact" to exact)
     }
 
@@ -357,6 +358,7 @@ object AlarmEngine {
         val now = System.currentTimeMillis()
         val next = entries.values.map { it.optLong("at") }.filter { it > now }.minOrNull()
         return mapOf(
+            "guardian" to GuardianService.isEnabled(context),
             "stored" to entries.size,
             "nextAt" to (next ?: 0L),
             "exact" to canExact(context)
