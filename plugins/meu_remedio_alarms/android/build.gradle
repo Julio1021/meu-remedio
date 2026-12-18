@@ -24,7 +24,9 @@ apply plugin: "com.android.library"
 apply plugin: "kotlin-android"
 
 android {
-    namespace = "br.com.meuremedio.meu_remedio"
+    // Namespace próprio (o do app é br.com.meuremedio.meu_remedio; repetir
+    // o mesmo em dois módulos faz o Gradle recusar a compilação).
+    namespace = "br.com.meuremedio.meu_remedio_alarms"
 
     compileSdk = flutter.compileSdkVersion
 
