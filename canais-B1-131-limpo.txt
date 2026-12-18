@@ -1,0 +1,7 @@
+mId='avisos_v2' mImportance=4 mSound=content://settings/system/notification_sound mDeleted=false
+mId='dose_normal_v2' mImportance=5 mSound=content://settings/system/notification_sound mDeleted=false
+mId='resumo_v2' mImportance=3 mSound=content://settings/system/notification_sound mDeleted=false
+mId='dose_discreto_v2' mImportance=4 mSound=null mDeleted=false
+mId='dose_normal_sem_vibrar_v2' mImportance=5 mSound=content://settings/system/notification_sound mDeleted=false
+mId='dose_alarme_v2' mImportance=5 mSound=content://settings/system/notification_sound mDeleted=false
+mId='dose_alarme_sem_vibrar_v2' mImportance=5 mSound=content://settings/system/notification_sound mDeleted=false
