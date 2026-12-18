@@ -36,6 +36,13 @@ def android():
     dst.mkdir(parents=True, exist_ok=True)
     shutil.copy(PLAT / "android" / "res" / "drawable" / "ic_stat_pill.xml", dst / "ic_stat_pill.xml")
     done("ícone da notificação (ic_stat_pill)")
+    res = PLAT / "android" / "res"
+    for d in sorted(res.glob("mipmap-*")) + [res / "values"]:
+        out = main / "res" / d.name
+        out.mkdir(parents=True, exist_ok=True)
+        for f in d.iterdir():
+            shutil.copy(f, out / f.name)
+    done("ícone do app (sino verde-limão, adaptativo e temático)")
     raw = main / "res" / "raw"
     raw.mkdir(parents=True, exist_ok=True)
     for f in (PLAT / "android" / "res" / "raw").iterdir():
