@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
@@ -149,7 +150,21 @@ class _MainShellState extends State<MainShell> {
         // Só a aba visível anima (poupa bateria).
         for (var i = 0; i < pages.length; i++) TickerMode(enabled: i == _index, child: pages[i]),
       ]),
-      bottomNavigationBar: DecoratedBox(
+      bottomNavigationBar: KeyedSubtree(
+        key: const Key('mainNav'),
+        child: context.isDark
+            ? _darkNav(problems)
+            : _GlassNavBar(
+                index: _index,
+                problems: problems,
+                onSelect: (i) => setState(() => _index = i),
+              ),
+      ),
+    );
+  }
+
+  /// Barra do tema escuro (como sempre foi).
+  Widget _darkNav(int problems) => DecoratedBox(
         decoration: BoxDecoration(border: Border(top: BorderSide(color: context.tones.line))),
         child: NavigationBar(
           selectedIndex: _index,
@@ -164,6 +179,106 @@ class _MainShellState extends State<MainShell> {
               label: 'Mais',
             ),
           ],
+        ),
+      );
+}
+
+/// Barra inferior do tema claro: vidro flutuante com o item ativo numa
+/// pílula branca com sombra (ícone e texto pretos).
+class _GlassNavBar extends StatelessWidget {
+  final int index;
+  final int problems;
+  final ValueChanged<int> onSelect;
+  const _GlassNavBar({required this.index, required this.problems, required this.onSelect});
+
+  static const _items = [
+    (Icons.today_outlined, Icons.today_rounded, 'Hoje'),
+    (Icons.medication_outlined, Icons.medication_rounded, 'Remédios'),
+    (Icons.insights_outlined, Icons.insights_rounded, 'Histórico'),
+    (Icons.grid_view_outlined, Icons.grid_view_rounded, 'Mais'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return ColoredBox(
+      color: AppColors.glassBg,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(14, 6, 14, 10 + bottom),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(36),
+            boxShadow: const [
+              BoxShadow(color: Color(0x1F141A0A), blurRadius: 30, offset: Offset(0, 12), spreadRadius: -8),
+              BoxShadow(color: Color(0x0F141A0A), blurRadius: 3, offset: Offset(0, 1)),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(36),
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(36),
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFFF8F9F5), Color(0xFFEDEFE9)],
+                ),
+                border: Border.all(color: Colors.white, width: 1.2),
+              ),
+              child: Row(children: [
+                for (var i = 0; i < _items.length; i++) Expanded(child: _navItem(context, i, reduce)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _navItem(BuildContext context, int i, bool reduce) {
+    final (icon, selectedIcon, label) = _items[i];
+    final sel = i == index;
+    final t = context.tones;
+    Widget ic = Icon(sel ? selectedIcon : icon, size: 24, color: sel ? AppColors.ink : t.ink2);
+    if (i == 3 && problems > 0) ic = Badge(backgroundColor: AppColors.coral, child: ic);
+    return Semantics(
+      button: true,
+      selected: sel,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (!sel) HapticFeedback.selectionClick();
+          onSelect(i);
+        },
+        child: AnimatedContainer(
+          duration: reduce ? Duration.zero : const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          height: 62,
+          decoration: BoxDecoration(
+            color: sel ? Colors.white : Colors.white.withValues(alpha: 0),
+            borderRadius: BorderRadius.circular(30),
+            boxShadow: sel ? const [BoxShadow(color: Color(0x1A141A0A), blurRadius: 14, offset: Offset(0, 4), spreadRadius: -2)] : const [],
+          ),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            ic,
+            const SizedBox(height: 3),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontFamily: appFont,
+                    fontSize: 12.5,
+                    height: 1.1,
+                    fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
+                    color: sel ? AppColors.ink : t.ink2,
+                  )),
+            ),
+          ]),
         ),
       ),
     );

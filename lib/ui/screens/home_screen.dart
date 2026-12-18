@@ -278,8 +278,11 @@ class _GlassChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: onSky ? Colors.white.withValues(alpha: 0.16) : context.cs.surface.withValues(alpha: 0.88),
-        shape: StadiumBorder(side: BorderSide(color: onSky ? Colors.white.withValues(alpha: 0.25) : context.tones.line)),
+        color: onSky ? Colors.white.withValues(alpha: 0.16) : (context.isDark ? context.cs.surface.withValues(alpha: 0.88) : Colors.white.withValues(alpha: 0.92)),
+        shape: StadiumBorder(
+            side: BorderSide(color: onSky ? Colors.white.withValues(alpha: 0.25) : (context.isDark ? context.tones.line : Colors.white))),
+        elevation: onSky || context.isDark ? 0 : 3,
+        shadowColor: const Color(0x33141A0A),
         child: InkWell(
           customBorder: const StadiumBorder(),
           onTap: onTap,
@@ -303,14 +306,17 @@ class _GlassRound extends StatelessWidget {
           button: true,
           label: tooltip,
           child: Material(
-            color: onSky ? Colors.white.withValues(alpha: 0.16) : context.cs.surface.withValues(alpha: 0.88),
-            shape: CircleBorder(side: BorderSide(color: onSky ? Colors.white.withValues(alpha: 0.25) : context.tones.line)),
+            color: onSky ? Colors.white.withValues(alpha: 0.16) : (context.isDark ? context.cs.surface.withValues(alpha: 0.88) : Colors.white.withValues(alpha: 0.92)),
+            shape: CircleBorder(
+                side: BorderSide(color: onSky ? Colors.white.withValues(alpha: 0.25) : (context.isDark ? context.tones.line : Colors.white))),
+            elevation: onSky || context.isDark ? 0 : 3,
+            shadowColor: const Color(0x33141A0A),
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: onTap,
               child: SizedBox(
-                width: 46,
-                height: 46,
+                width: context.isDark || onSky ? 46 : 50,
+                height: context.isDark || onSky ? 46 : 50,
                 child: Stack(alignment: Alignment.center, children: [
                   Icon(icon, size: 22, color: onSky ? Colors.white : context.cs.onSurface),
                   if (dot)
@@ -407,30 +413,44 @@ class _WeekStrip extends StatelessWidget {
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(
-                        color: sel ? context.cs.primary : context.cs.surface,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: sel ? context.cs.primary : (isToday ? context.cs.primary.withValues(alpha: 0.5) : t.line), width: 1.5),
-                      ),
+                      decoration: !context.isDark
+                          ? BoxDecoration(
+                              // Tema claro: vidro branco; o dia escolhido fica preto.
+                              color: sel ? AppColors.ink : Colors.white,
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(color: sel ? AppColors.ink : (isToday ? AppColors.ink.withValues(alpha: 0.35) : Colors.white), width: 1.5),
+                              boxShadow: [
+                                BoxShadow(
+                                    color: sel ? const Color(0x33141A0A) : const Color(0x0F141A0A),
+                                    blurRadius: sel ? 16 : 12,
+                                    offset: const Offset(0, 5),
+                                    spreadRadius: -3),
+                              ],
+                            )
+                          : BoxDecoration(
+                              color: sel ? context.cs.primary : context.cs.surface,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: sel ? context.cs.primary : (isToday ? context.cs.primary.withValues(alpha: 0.5) : t.line), width: 1.5),
+                            ),
                       child: Column(children: [
                         Text(isToday ? 'hoje' : fmtWeekdayShort(d),
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
-                              color: sel ? context.cs.onPrimary.withValues(alpha: 0.85) : t.ink2,
+                              color: sel ? (context.isDark ? context.cs.onPrimary : Colors.white).withValues(alpha: 0.85) : t.ink2,
                             )),
                         const SizedBox(height: 6),
                         ProgressRing(
                           value: list.isEmpty || future ? 0 : taken / list.length,
                           size: 34,
                           stroke: 3.5,
-                          color: sel ? Colors.white : ringColor,
+                          color: sel ? (context.isDark ? Colors.white : AppColors.lime) : ringColor,
                           track: sel ? Colors.white.withValues(alpha: 0.25) : t.surface2,
                           child: Text('${d.day}',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w800,
-                                color: sel ? context.cs.onPrimary : context.cs.onSurface,
+                                color: sel ? (context.isDark ? context.cs.onPrimary : Colors.white) : context.cs.onSurface,
                               )),
                         ),
                       ]),
@@ -494,6 +514,7 @@ class _NowCard extends StatelessWidget {
       label = 'PRÓXIMA • ${fmtDuration(diff).toUpperCase()}';
     }
     final shown = group.take(3).toList();
+    if (!context.isDark) return _glass(context, label: label, late: late, shown: shown);
     return Semantics(
       container: true,
       label: 'Próxima dose às ${fmtTime(first.scheduledAt)}: ${group.map((d) => d.med.displayName).join(', ')}',
@@ -579,24 +600,7 @@ class _NowCard extends StatelessWidget {
                     foregroundColor: late ? const Color(0xFF8A4A00) : AppColors.primaryDark,
                     textStyle: const TextStyle(fontFamily: appFont, fontSize: 17, fontWeight: FontWeight.w800),
                   ),
-                  onPressed: () async {
-                    if (group.length == 1) return quickTake(context, first);
-                    final app = context.read<AppState>();
-                    final nav = Navigator.of(context);
-                    final messenger = ScaffoldMessenger.of(context);
-                    HapticFeedback.mediumImpact();
-                    for (final d in group) {
-                      await app.takeDose(d.med.id!, d.scheduledAt);
-                    }
-                    await celebrateDose(nav, messenger, app,
-                        headline: '${group.length} doses registradas',
-                        detail: group.map((d) => d.med.name).join(' • '),
-                        onUndo: () async {
-                          for (final d in group) {
-                            await app.undoDose(d.med.id!, d.scheduledAt);
-                          }
-                        });
-                  },
+                  onPressed: () => _takeAll(context),
                   icon: const Icon(Icons.check_rounded, size: 24),
                   label: Text(group.length > 1 ? 'Tomei as ${group.length}' : 'Tomei'),
                 ),
@@ -613,7 +617,7 @@ class _NowCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(16),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
-                    onTap: () => group.length == 1 ? showDoseSheet(context, first) : _groupSheet(context, group),
+                    onTap: () => _options(context),
                     child: const Icon(Icons.more_horiz_rounded, color: Colors.white, size: 28),
                   ),
                 ),
@@ -624,6 +628,215 @@ class _NowCard extends StatelessWidget {
       ),
     );
   }
+
+  /// Tema claro: cartão de vidro branco que vira limão no canto (âmbar se
+  /// atrasada), com anel do progresso do dia e botão preto com texto limão.
+  Widget _glass(BuildContext context, {required String label, required bool late, required List<DoseView> shown}) {
+    final first = group.first;
+    final t = context.tones;
+    final today = context.select<AppState, List<DoseView>>((a) => a.today).where((d) => d.status != DoseStatus.cancelled).toList();
+    final taken = today.where((d) => d.status == DoseStatus.taken).length;
+    final pct = today.isEmpty ? 0.0 : taken / today.length;
+    final accent = late ? AppColors.pending : AppColors.lime;
+    return Semantics(
+      container: true,
+      label: 'Próxima dose às ${fmtTime(first.scheduledAt)}: ${group.map((d) => d.med.displayName).join(', ')}',
+      child: Container(
+        decoration: glassDecoration(radius: 32, gradient: late ? AppColors.amberHero : AppColors.limeHero),
+        padding: const EdgeInsets.fromLTRB(20, 18, 18, 18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+              width: 14,
+              height: 14,
+              decoration: BoxDecoration(color: accent, shape: BoxShape.circle, border: Border.all(color: AppColors.ink, width: 2.5)),
+            ),
+            const SizedBox(width: 8),
+            Text(late ? 'ATRASADA' : (label.startsWith('ADIADA') ? 'ADIADA' : 'PRÓXIMA DOSE'),
+                style: const TextStyle(fontFamily: appFont, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 2, color: AppColors.ink)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(color: Colors.white),
+                  ),
+                  child: Text(_pillText(label),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontFamily: appFont,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: late ? const Color(0xFF8A4A00) : AppColors.ink)),
+                ),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(fmtTime(first.scheduledAt),
+                      style: const TextStyle(
+                        fontFamily: appFont,
+                        color: AppColors.ink,
+                        fontSize: 58,
+                        height: 1.05,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -3,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      )),
+                ),
+              ]),
+            ),
+            const SizedBox(width: 12),
+            ProgressRing(
+              value: pct,
+              size: 92,
+              stroke: 8,
+              color: AppColors.ink,
+              track: Colors.black.withValues(alpha: 0.08),
+              child: Container(
+                width: 74,
+                height: 74,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [BoxShadow(color: Color(0x14141A0A), blurRadius: 10, offset: Offset(0, 3))],
+                ),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('${(pct * 100).round()}%',
+                        style: const TextStyle(
+                            fontFamily: appFont, fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.8, color: AppColors.ink, height: 1.1)),
+                  ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('de hoje', style: TextStyle(fontFamily: appFont, fontSize: 11.5, fontWeight: FontWeight.w600, color: t.ink2)),
+                  ),
+                ]),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          for (final d in shown)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: const [BoxShadow(color: Color(0x10141A0A), blurRadius: 8, offset: Offset(0, 2))],
+                  ),
+                  child: Icon(iconForForm(d.med.form), color: Color(d.med.color), size: 26),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(d.med.displayName, style: context.tt.titleMedium?.copyWith(fontSize: 18, fontWeight: FontWeight.w800, height: 1.2)),
+                    Text(d.med.doseDescription, style: context.tt.bodyMedium?.copyWith(color: t.ink2, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+              ]),
+            ),
+          if (group.length > shown.length)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text('+ ${group.length - shown.length} no mesmo horário',
+                  style: context.tt.bodyMedium?.copyWith(color: t.ink2, fontWeight: FontWeight.w700)),
+            ),
+          if (group.length == 1 && (first.med.instructions ?? '').trim().isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.info_outline_rounded, size: 17, color: t.ink2),
+                const SizedBox(width: 6),
+                Expanded(child: Text(first.med.instructions!.trim(), style: context.tt.bodyMedium?.copyWith(color: t.ink2, fontSize: 13.5))),
+              ]),
+            ),
+          const SizedBox(height: 4),
+          Row(children: [
+            Expanded(
+              child: SizedBox(
+                height: 58,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.ink,
+                    foregroundColor: AppColors.lime,
+                    textStyle: const TextStyle(fontFamily: appFont, fontSize: 18, fontWeight: FontWeight.w800),
+                  ),
+                  onPressed: () => _takeAll(context),
+                  icon: const Icon(Icons.check_rounded, size: 24),
+                  label: Text(group.length > 1 ? 'Tomei as ${group.length}' : 'Tomei'),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Tooltip(
+              message: 'Adiar ou outras opções',
+              child: Material(
+                color: Colors.white,
+                shape: const CircleBorder(side: BorderSide(color: Colors.white)),
+                elevation: 2,
+                shadowColor: const Color(0x33141A0A),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => _options(context),
+                  child: const SizedBox(width: 58, height: 58, child: Icon(Icons.more_horiz_rounded, color: AppColors.ink, size: 28)),
+                ),
+              ),
+            ),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  /// Texto da pílula do cartão claro (ex.: "em 2 h 15 min", "há 17 min").
+  static String _pillText(String label) {
+    final i = label.indexOf('•');
+    final rest = i < 0 ? label : label.substring(i + 1).trim();
+    if (rest == 'AGORA') return 'Agora';
+    if (rest.isEmpty) return label;
+    return rest[0].toUpperCase() + rest.substring(1).toLowerCase();
+  }
+
+  /// "Tomei": registra a dose (ou todas do mesmo horário) e comemora.
+  Future<void> _takeAll(BuildContext context) async {
+    final first = group.first;
+    if (group.length == 1) return quickTake(context, first);
+    final app = context.read<AppState>();
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    HapticFeedback.mediumImpact();
+    for (final d in group) {
+      await app.takeDose(d.med.id!, d.scheduledAt);
+    }
+    await celebrateDose(nav, messenger, app,
+        headline: '${group.length} doses registradas',
+        detail: group.map((d) => d.med.name).join(' • '),
+        onUndo: () async {
+          for (final d in group) {
+            await app.undoDose(d.med.id!, d.scheduledAt);
+          }
+        });
+  }
+
+  /// Botão "…": adiar ou outras opções.
+  Future<void> _options(BuildContext context) =>
+      group.length == 1 ? showDoseSheet(context, group.first) : _groupSheet(context, group);
 
   Future<void> _groupSheet(BuildContext context, List<DoseView> group) => showModalBottomSheet(
         context: context,
@@ -665,7 +878,33 @@ class _AllDoneCard extends StatelessWidget {
   const _AllDoneCard();
 
   @override
-  Widget build(BuildContext context) => Panel(
+  Widget build(BuildContext context) {
+    if (!context.isDark) {
+      // Tema claro: vidro que vira limão, selo preto com visto limão.
+      return Container(
+        decoration: glassDecoration(radius: 30, gradient: AppColors.limeHero),
+        padding: const EdgeInsets.all(18),
+        child: Row(children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: const BoxDecoration(color: AppColors.ink, shape: BoxShape.circle),
+            child: const Icon(Icons.check_rounded, color: AppColors.lime, size: 32),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Tudo certo por hoje', style: context.tt.titleLarge),
+              Text('Não há mais doses pendentes.', style: context.tt.bodySmall),
+            ]),
+          ),
+        ]),
+      );
+    }
+    return _dark(context);
+  }
+
+  Widget _dark(BuildContext context) => Panel(
         color: AppColors.success.withValues(alpha: context.isDark ? 0.16 : 0.08),
         borderColor: AppColors.success.withValues(alpha: 0.35),
         padding: const EdgeInsets.all(18),

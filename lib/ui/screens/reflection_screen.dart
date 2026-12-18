@@ -57,8 +57,8 @@ class ReflectionScreen extends StatelessWidget {
                       width: double.infinity,
                       padding: const EdgeInsets.fromLTRB(22, 20, 22, 24),
                       decoration: BoxDecoration(
-                        gradient: AppColors.heroGradient,
-                        borderRadius: BorderRadius.circular(28),
+                        gradient: context.isDark ? AppColors.heroGradient : AppColors.inkHero,
+                        borderRadius: BorderRadius.circular(context.isDark ? 28 : 32),
                       ),
                       child: Stack(children: [
                         Positioned(
@@ -86,7 +86,8 @@ class ReflectionScreen extends StatelessWidget {
                               border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
                             ),
                             child: Text(reflection.theme,
-                                style: const TextStyle(fontFamily: appFont, fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white)),
+                                style: TextStyle(
+                                    fontFamily: appFont, fontSize: 12.5, fontWeight: FontWeight.w800, color: context.isDark ? Colors.white : AppColors.lime)),
                           ),
                           const SizedBox(height: 16),
                           Semantics(
@@ -113,7 +114,7 @@ class ReflectionScreen extends StatelessWidget {
                     const SizedBox(height: 18),
                     Row(children: [
                       const SizedBox(width: 8),
-                      Container(width: 28, height: 2, color: cs.primary),
+                      Container(width: 28, height: context.isDark ? 2 : 4, color: context.isDark ? cs.primary : AppColors.lime),
                       const Spacer(),
                       TextButton.icon(
                         onPressed: _share,

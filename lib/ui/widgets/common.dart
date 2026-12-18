@@ -37,6 +37,18 @@ class Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = BorderRadius.circular(radius);
+    if (!context.isDark) {
+      // Tema claro: vidro branco com brilho, borda branca e sombra suave.
+      return DecoratedBox(
+        decoration: glassDecoration(radius: radius + 4, tint: color, border: borderColor),
+        child: Material(
+          type: MaterialType.transparency,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius + 4)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+        ),
+      );
+    }
     return Material(
       color: color ?? context.cs.surface,
       shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: borderColor ?? context.tones.line)),
@@ -107,14 +119,16 @@ class RoundIconButton extends StatelessWidget {
           button: true,
           label: tooltip,
           child: Material(
-            color: context.cs.surface,
-            shape: CircleBorder(side: BorderSide(color: context.tones.line)),
+            color: context.isDark ? context.cs.surface : Colors.white,
+            shape: CircleBorder(side: BorderSide(color: context.isDark ? context.tones.line : Colors.white)),
+            elevation: context.isDark ? 0 : 3,
+            shadowColor: const Color(0x33141A0A),
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: onPressed,
               child: SizedBox(
-                width: 46,
-                height: 46,
+                width: context.isDark ? 46 : 50,
+                height: context.isDark ? 46 : 50,
                 child: Stack(alignment: Alignment.center, children: [
                   Icon(icon, size: 22, color: context.cs.onSurface),
                   if (dot)
@@ -173,7 +187,7 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.forStatus(status);
+    final c = status == DoseStatus.next && !context.isDark ? AppColors.limeInk : AppColors.forStatus(status);
     final label = doseStatusLabels[status]! + (suffix == null ? '' : ' $suffix');
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -371,7 +385,9 @@ class SettingsTile extends StatelessWidget {
           Container(
             width: 38,
             height: 38,
-            decoration: BoxDecoration(color: c.withValues(alpha: context.isDark ? 0.22 : 0.12), borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(
+                color: color == null && !context.isDark ? AppColors.limeSoft : c.withValues(alpha: context.isDark ? 0.22 : 0.12),
+                borderRadius: BorderRadius.circular(context.isDark ? 12 : 14)),
             child: Icon(icon, color: c, size: 21),
           ),
           const SizedBox(width: 14),
@@ -424,9 +440,12 @@ class TimeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = color ?? context.cs.primary;
+    final limeChip = color == null && !context.isDark;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(color: c.withValues(alpha: context.isDark ? 0.22 : 0.10), borderRadius: BorderRadius.circular(9)),
+      decoration: BoxDecoration(
+          color: limeChip ? AppColors.limeSoft : c.withValues(alpha: context.isDark ? 0.22 : 0.10),
+          borderRadius: BorderRadius.circular(context.isDark ? 9 : 20)),
       child: Text(text, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: c, fontFeatures: const [FontFeature.tabularFigures()])),
     );
   }
@@ -541,7 +560,7 @@ class DoseTile extends StatelessWidget {
     final done = d.status == DoseStatus.taken;
     final closed = done || d.status == DoseStatus.cancelled || d.status == DoseStatus.skipped;
     final name = d.record?.medName ?? d.med.displayName;
-    final statusColor = AppColors.forStatus(d.status);
+    final statusColor = d.status == DoseStatus.next && !context.isDark ? AppColors.limeInk : AppColors.forStatus(d.status);
     final emphasize = d.status == DoseStatus.late || d.status == DoseStatus.missed || d.status == DoseStatus.next;
     String? detail;
     if (done && d.record != null) detail = 'às ${fmtTime(parseDtKey(d.record!.actionAt))}';

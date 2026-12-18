@@ -266,24 +266,33 @@ class _Summary extends StatelessWidget {
     final ok = r?.allGood ?? true;
     final color = ok ? AppColors.success : AppColors.coral;
     final next = r?.nextReminder;
+    final light = !context.isDark;
+    final fg = light ? AppColors.ink : Colors.white;
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: ok ? AppColors.heroGradient : const LinearGradient(colors: [Color(0xFFB8442D), Color(0xFFF06A4D)]),
-        borderRadius: BorderRadius.circular(26),
-      ),
+      decoration: light
+          // Tema claro: vidro que vira limão (ou coral, se falta ajuste).
+          ? glassDecoration(radius: 30, gradient: ok ? AppColors.limeHero : AppColors.coralHero)
+          : BoxDecoration(
+              gradient: ok ? AppColors.heroGradient : const LinearGradient(colors: [Color(0xFFB8442D), Color(0xFFF06A4D)]),
+              borderRadius: BorderRadius.circular(26),
+            ),
       child: Row(children: [
         Container(
           width: 60,
           height: 60,
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-          child: Icon(ok ? Icons.verified_user_rounded : Icons.gpp_maybe_rounded, color: color, size: 34),
+          decoration: light
+              ? BoxDecoration(color: ok ? AppColors.ink : Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: const [
+                  BoxShadow(color: Color(0x14141A0A), blurRadius: 10, offset: Offset(0, 3)),
+                ])
+              : BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+          child: Icon(ok ? Icons.verified_user_rounded : Icons.gpp_maybe_rounded, color: light && ok ? AppColors.lime : color, size: 34),
         ),
         const SizedBox(width: 16),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(r == null ? 'Conferindo…' : (ok ? 'Lembretes protegidos' : (r.problems == 1 ? '1 ajuste pendente' : '${r.problems} ajustes pendentes')),
-                style: const TextStyle(fontFamily: appFont, color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+                style: TextStyle(fontFamily: appFont, color: fg, fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
             Text(
               r == null
@@ -293,7 +302,11 @@ class _Summary extends StatelessWidget {
                           ? 'Nenhuma dose futura programada.'
                           : 'Próximo alarme: ${fmtWeekdayShort(next)} ${fmtTime(next)} • ${r.scheduled} ${r.scheduled == 1 ? 'lembrete programado' : 'lembretes programados'}')
                       : 'Resolva os itens abaixo para o alarme nunca falhar.'),
-              style: TextStyle(fontFamily: appFont, color: Colors.white.withValues(alpha: 0.88), fontWeight: FontWeight.w600, fontSize: 13.5),
+              style: TextStyle(
+                  fontFamily: appFont,
+                  color: light ? context.tones.ink2 : Colors.white.withValues(alpha: 0.88),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13.5),
             ),
           ]),
         ),

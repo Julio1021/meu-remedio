@@ -31,7 +31,18 @@ class HistoryScreen extends StatelessWidget {
                   ),
                 ),
               ]),
-              const TabBar(tabs: [Tab(text: 'Calendário'), Tab(text: 'Registros')]),
+              if (context.isDark)
+                const TabBar(tabs: [Tab(text: 'Calendário'), Tab(text: 'Registros')])
+              else
+                // Tema claro: abas numa cápsula de vidro, a ativa em pílula preta.
+                Container(
+                  margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  padding: const EdgeInsets.all(5),
+                  decoration: glassDecoration(radius: 30),
+                  child: const TabBar(
+                    tabs: [Tab(text: 'Calendário', height: 44), Tab(text: 'Registros', height: 44)],
+                  ),
+                ),
               const Expanded(child: TabBarView(children: [CalendarView(), RecordsView()])),
             ]),
           ),

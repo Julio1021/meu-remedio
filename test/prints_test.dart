@@ -160,7 +160,7 @@ void main() {
   });
 
   Future<void> tab(WidgetTester tester, String label) async {
-    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
+    await tester.tap(find.descendant(of: find.byKey(const Key('mainNav')), matching: find.text(label)));
     await _settle(tester);
   }
 

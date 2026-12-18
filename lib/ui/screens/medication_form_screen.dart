@@ -456,7 +456,7 @@ class _MedicationFormScreenState extends State<MedicationFormScreen> {
           for (final f in medForms)
             ChoiceChip(
               label: Text(f),
-              avatar: Icon(iconForForm(f), size: 18, color: _form == f ? Colors.white : context.cs.primary),
+              avatar: Icon(iconForForm(f), size: 18, color: _form == f ? (context.isDark ? Colors.white : AppColors.lime) : context.cs.primary),
               selected: _form == f,
               onSelected: (_) => setState(() {
                 _form = f;
