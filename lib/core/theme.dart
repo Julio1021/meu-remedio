@@ -31,6 +31,18 @@ class AppColors {
   static const limeSoft = Color(0xFFEEF8D3); // fundo suave de destaque
   static const limeInk = Color(0xFF4F7300); // limão escuro legível sobre branco
   static const glassBg = Color(0xFFECEDE9); // fundo cinza-pérola das telas
+  static const limeNeon = Color(0xFFC6FF3D); // limão fluorescente sólido (destaques, texto preto)
+
+  // Fundo da tela Hoje: pérola em cima (mesma cor da colina da frente) que
+  // desce para limão. O fim é igual atrás da barra de baixo, sem emenda.
+  static const homeTop = Color(0xFFF0F1EC);
+  static const homeBottom = Color(0xFFD5F57E);
+  static const homeGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [homeTop, homeTop, Color(0xFFEDF2E0), Color(0xFFE2F3B4), homeBottom],
+    stops: [0, 0.36, 0.58, 0.8, 1],
+  );
 
   /// Degradê do cartão principal (branco que vira limão no canto).
   static const limeHero = LinearGradient(

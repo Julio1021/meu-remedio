@@ -187,11 +187,14 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = status == DoseStatus.next && !context.isDark ? AppColors.limeInk : AppColors.forStatus(status);
+    // Tema claro: a próxima dose ganha selo em limão fluorescente com texto preto.
+    final neon = status == DoseStatus.next && !context.isDark;
+    final c = neon ? AppColors.ink : AppColors.forStatus(status);
     final label = doseStatusLabels[status]! + (suffix == null ? '' : ' $suffix');
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(color: c.withValues(alpha: context.isDark ? 0.22 : 0.12), borderRadius: BorderRadius.circular(10)),
+      decoration: BoxDecoration(
+          color: neon ? AppColors.limeNeon : c.withValues(alpha: context.isDark ? 0.22 : 0.12), borderRadius: BorderRadius.circular(10)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(AppColors.iconForStatus(status), size: 14, color: c),
         const SizedBox(width: 5),

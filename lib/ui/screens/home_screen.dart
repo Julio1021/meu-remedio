@@ -58,7 +58,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: context.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        body: MediaQuery.removePadding(
+        backgroundColor: context.isDark ? null : AppColors.homeTop,
+        body: _HomeBackdrop(child: MediaQuery.removePadding(
           context: context,
           removeBottom: true,
           child: RefreshIndicator(
@@ -87,10 +88,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        if (problems > 0) ...[
-                          const SizedBox(height: 12),
-                          _ReliabilityBanner(problems: problems),
-                        ],
                         if (app.meds.isEmpty)
                           _Welcome()
                         else if (isToday) ...[
@@ -115,7 +112,7 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
           ),
-        ),
+        )),
       ),
     );
   }
@@ -146,7 +143,18 @@ class _HomeScreenState extends State<HomeScreen> {
       ('Tarde', 12, 18, Icons.wb_sunny_rounded),
       ('Noite', 18, 24, Icons.nights_stay_rounded),
     ];
-    final out = <Widget>[SectionTitle(title, trailing: Text('$taken de ${doses.length} tomadas'))];
+    final count = '$taken de ${doses.length} tomadas';
+    final out = <Widget>[
+      SectionTitle(title,
+          trailing: context.isDark
+              ? Text(count)
+              // Tema claro: contador em limão fluorescente.
+              : Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                  decoration: BoxDecoration(color: AppColors.limeNeon, borderRadius: BorderRadius.circular(20)),
+                  child: Text(count, style: const TextStyle(fontFamily: appFont, fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                )),
+    ];
     for (final (name, from, to, icon) in periods) {
       final list = doses.where((d) => d.scheduledAt.hour >= from && d.scheduledAt.hour < to).toList();
       if (list.isEmpty) continue;
@@ -259,7 +267,7 @@ class _Header extends StatelessWidget {
       value: onSky ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: LivingLandscape(
         height: top + 292,
-        groundColor: Theme.of(context).scaffoldBackgroundColor,
+        groundColor: context.isDark ? Theme.of(context).scaffoldBackgroundColor : AppColors.homeTop,
         flowers: flowers,
         celebrate: allDone,
         animate: !(s.reduceMotion || MediaQuery.disableAnimationsOf(context)),
@@ -277,16 +285,17 @@ class _GlassChip extends StatelessWidget {
   const _GlassChip({required this.onSky, required this.onTap, required this.child});
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: onSky ? Colors.white.withValues(alpha: 0.16) : (context.isDark ? context.cs.surface.withValues(alpha: 0.88) : Colors.white.withValues(alpha: 0.92)),
-        shape: StadiumBorder(
-            side: BorderSide(color: onSky ? Colors.white.withValues(alpha: 0.25) : (context.isDark ? context.tones.line : Colors.white))),
-        elevation: onSky || context.isDark ? 0 : 3,
-        shadowColor: const Color(0x33141A0A),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: onTap,
-          child: Padding(padding: const EdgeInsets.fromLTRB(5, 5, 12, 5), child: child),
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: ShapeDecoration(shape: const StadiumBorder(), shadows: onSky || context.isDark ? null : _softShadow),
+        child: Material(
+          color: onSky ? Colors.white.withValues(alpha: 0.16) : (context.isDark ? context.cs.surface.withValues(alpha: 0.88) : Colors.white),
+          shape: StadiumBorder(
+              side: BorderSide(color: onSky ? Colors.white.withValues(alpha: 0.25) : (context.isDark ? context.tones.line : Colors.white))),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onTap,
+            child: Padding(padding: const EdgeInsets.fromLTRB(5, 5, 12, 5), child: child),
+          ),
         ),
       );
 }
@@ -305,12 +314,12 @@ class _GlassRound extends StatelessWidget {
         child: Semantics(
           button: true,
           label: tooltip,
-          child: Material(
-            color: onSky ? Colors.white.withValues(alpha: 0.16) : (context.isDark ? context.cs.surface.withValues(alpha: 0.88) : Colors.white.withValues(alpha: 0.92)),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(shape: const CircleBorder(), shadows: onSky || context.isDark ? null : _softShadow),
+            child: Material(
+            color: onSky ? Colors.white.withValues(alpha: 0.16) : (context.isDark ? context.cs.surface.withValues(alpha: 0.88) : Colors.white),
             shape: CircleBorder(
                 side: BorderSide(color: onSky ? Colors.white.withValues(alpha: 0.25) : (context.isDark ? context.tones.line : Colors.white))),
-            elevation: onSky || context.isDark ? 0 : 3,
-            shadowColor: const Color(0x33141A0A),
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: onTap,
@@ -337,9 +346,16 @@ class _GlassRound extends StatelessWidget {
               ),
             ),
           ),
+          ),
         ),
       );
 }
+
+/// Sombra leve dos botões brancos do topo no tema claro.
+const _softShadow = [
+  BoxShadow(color: Color(0x1F141A0A), blurRadius: 16, offset: Offset(0, 6), spreadRadius: -6),
+  BoxShadow(color: Color(0x0D141A0A), blurRadius: 2, offset: Offset(0, 1)),
+];
 
 /// Legenda do jardim: explica que cada flor é uma dose de hoje.
 class _GardenCaption extends StatelessWidget {
@@ -415,15 +431,17 @@ class _WeekStrip extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       decoration: !context.isDark
                           ? BoxDecoration(
-                              // Tema claro: vidro branco; o dia escolhido fica preto.
-                              color: sel ? AppColors.ink : Colors.white,
+                              // Tema claro: vidro branco; o dia escolhido fica em
+                              // limão fluorescente com contorno preto.
+                              color: sel ? AppColors.limeNeon : Colors.white,
                               borderRadius: BorderRadius.circular(22),
-                              border: Border.all(color: sel ? AppColors.ink : (isToday ? AppColors.ink.withValues(alpha: 0.35) : Colors.white), width: 1.5),
+                              border: Border.all(
+                                  color: sel ? AppColors.ink : (isToday ? AppColors.ink.withValues(alpha: 0.35) : Colors.white), width: sel ? 2 : 1.5),
                               boxShadow: [
                                 BoxShadow(
-                                    color: sel ? const Color(0x33141A0A) : const Color(0x0F141A0A),
-                                    blurRadius: sel ? 16 : 12,
-                                    offset: const Offset(0, 5),
+                                    color: sel ? const Color(0x478CC21A) : const Color(0x0F141A0A),
+                                    blurRadius: sel ? 18 : 12,
+                                    offset: const Offset(0, 6),
                                     spreadRadius: -3),
                               ],
                             )
@@ -437,20 +455,20 @@ class _WeekStrip extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
-                              color: sel ? (context.isDark ? context.cs.onPrimary : Colors.white).withValues(alpha: 0.85) : t.ink2,
+                              color: sel ? (context.isDark ? context.cs.onPrimary.withValues(alpha: 0.85) : AppColors.ink) : t.ink2,
                             )),
                         const SizedBox(height: 6),
                         ProgressRing(
                           value: list.isEmpty || future ? 0 : taken / list.length,
                           size: 34,
                           stroke: 3.5,
-                          color: sel ? (context.isDark ? Colors.white : AppColors.lime) : ringColor,
-                          track: sel ? Colors.white.withValues(alpha: 0.25) : t.surface2,
+                          color: sel ? (context.isDark ? Colors.white : AppColors.ink) : ringColor,
+                          track: sel ? (context.isDark ? Colors.white.withValues(alpha: 0.25) : AppColors.ink.withValues(alpha: 0.14)) : t.surface2,
                           child: Text('${d.day}',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w800,
-                                color: sel ? (context.isDark ? context.cs.onPrimary : Colors.white) : context.cs.onSurface,
+                                color: sel ? (context.isDark ? context.cs.onPrimary : AppColors.ink) : context.cs.onSurface,
                               )),
                         ),
                       ]),
@@ -463,30 +481,6 @@ class _WeekStrip extends StatelessWidget {
       ]),
     );
   }
-}
-
-class _ReliabilityBanner extends StatelessWidget {
-  final int problems;
-  const _ReliabilityBanner({required this.problems});
-
-  @override
-  Widget build(BuildContext context) => Panel(
-        color: AppColors.coral.withValues(alpha: context.isDark ? 0.18 : 0.09),
-        borderColor: AppColors.coral.withValues(alpha: 0.5),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReliabilityScreen())),
-        child: Row(children: [
-          const Icon(Icons.gpp_maybe_rounded, color: AppColors.coral, size: 30),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Os lembretes podem falhar', style: context.tt.titleSmall),
-              Text(problems == 1 ? 'Falta 1 ajuste no aparelho. Toque para resolver.' : 'Faltam $problems ajustes no aparelho. Toque para resolver.',
-                  style: context.tt.bodySmall),
-            ]),
-          ),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.coral),
-        ]),
-      );
 }
 
 /// Cartão principal: a próxima dose (ou as doses do mesmo horário).
@@ -660,10 +654,12 @@ class _NowCard extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  // Contagem em limão fluorescente (branco com âmbar se atrasada).
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.85),
+                    color: late ? Colors.white.withValues(alpha: 0.85) : AppColors.limeNeon,
                     borderRadius: BorderRadius.circular(30),
-                    border: Border.all(color: Colors.white),
+                    border: Border.all(color: late ? Colors.white : AppColors.limeNeon),
+                    boxShadow: late ? null : const [BoxShadow(color: Color(0x2E8CC21A), blurRadius: 12, offset: Offset(0, 4), spreadRadius: -2)],
                   ),
                   child: Text(_pillText(label),
                       maxLines: 1,
@@ -671,7 +667,7 @@ class _NowCard extends StatelessWidget {
                       style: TextStyle(
                           fontFamily: appFont,
                           fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                           color: late ? const Color(0xFF8A4A00) : AppColors.ink)),
                 ),
               ),
@@ -948,8 +944,8 @@ class _ReflectionTeaser extends StatelessWidget {
             Container(
               width: 44,
               height: 44,
-              decoration: BoxDecoration(color: t.primarySoft, borderRadius: BorderRadius.circular(14)),
-              child: Icon(Icons.auto_stories_outlined, color: context.cs.primary, size: 22),
+              decoration: BoxDecoration(color: context.isDark ? t.primarySoft : AppColors.limeNeon, borderRadius: BorderRadius.circular(14)),
+              child: Icon(Icons.auto_stories_outlined, color: context.isDark ? context.cs.primary : AppColors.ink, size: 22),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1058,4 +1054,33 @@ class _Welcome extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Fundo da tela Hoje. No tema claro: degradê pérola que desce para limão e,
+/// sem a paisagem, um brilho limão no canto de cima. No escuro, nada muda.
+class _HomeBackdrop extends StatelessWidget {
+  final Widget child;
+  const _HomeBackdrop({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    if (context.isDark) return child;
+    final landscape = context.select<AppState, bool>((a) => a.settings.landscape);
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: AppColors.homeGradient),
+      child: landscape
+          ? child
+          : DecoratedBox(
+              decoration: const BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(1.1, -1.05),
+                  radius: 1.15,
+                  colors: [Color(0xCCDDF98E), Color(0x33E6F7B8), Color(0x00F0F1EC)],
+                  stops: [0, 0.45, 1],
+                ),
+              ),
+              child: child,
+            ),
+    );
+  }
 }

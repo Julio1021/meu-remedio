@@ -156,6 +156,8 @@ class _MainShellState extends State<MainShell> {
             ? _darkNav(problems)
             : _GlassNavBar(
                 index: _index,
+                // Na aba Hoje, o fundo atrás da barra continua o degradê limão.
+                backdrop: _index == 0 ? AppColors.homeBottom : AppColors.glassBg,
                 problems: problems,
                 onSelect: (i) => setState(() => _index = i),
               ),
@@ -189,7 +191,8 @@ class _GlassNavBar extends StatelessWidget {
   final int index;
   final int problems;
   final ValueChanged<int> onSelect;
-  const _GlassNavBar({required this.index, required this.problems, required this.onSelect});
+  final Color backdrop;
+  const _GlassNavBar({required this.index, required this.problems, required this.onSelect, required this.backdrop});
 
   static const _items = [
     (Icons.today_outlined, Icons.today_rounded, 'Hoje'),
@@ -203,7 +206,7 @@ class _GlassNavBar extends StatelessWidget {
     final bottom = MediaQuery.paddingOf(context).bottom;
     final reduce = MediaQuery.disableAnimationsOf(context);
     return ColoredBox(
-      color: AppColors.glassBg,
+      color: backdrop,
       child: Padding(
         padding: EdgeInsets.fromLTRB(14, 6, 14, 10 + bottom),
         child: DecoratedBox(

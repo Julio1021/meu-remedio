@@ -171,6 +171,13 @@ void main() {
     await _shot(tester, '01-hoje', height: 1700);
   }, skip: !_enabled);
 
+  testWidgets('01e hoje sem paisagem', (tester) async {
+    final app = await _makeState(tester);
+    app.settings = app.settings.copyWith(landscape: false);
+    await tester.pumpWidget(_wrap(app, const MainShell()));
+    await _shot(tester, '01e-hoje-sem-paisagem');
+  }, skip: !_enabled);
+
   for (final (name, h, m, dark) in const [
     ('01a-amanhecer', 5, 40, false),
     ('01b-manha', 9, 30, false),
