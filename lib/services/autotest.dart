@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../core/formatters.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import 'native_alarms.dart';
 
 /// Autoteste usado somente em builds de diagnóstico
 /// (`--dart-define=AUTOTEST=true`), executado num emulador no GitHub Actions.
@@ -36,6 +37,7 @@ class AutoTest {
       for (final p in pend.take(8)) {
         log('  id=${p.id} titulo=${p.title}');
       }
+      log('motorNativo=${await NativeAlarms.diag()}');
       log('ultimoErro=${app.notifications.lastError}');
     } catch (e, st) {
       log('ERRO $e\n$st');
