@@ -317,9 +317,9 @@ class ReliabilityChecklist extends StatelessWidget {
           ok: false,
           icon: Icons.alarm_off_rounded,
           title: 'O celular apagou seus lembretes',
-          why: 'Em ${fmtDate(r.wipedAt!)} às ${fmtTime(r.wipedAt!)}, ao abrir o app, ${r.wipedCount} '
-              '${r.wipedCount == 1 ? 'alarme tinha sumido' : 'alarmes tinham sumido'}: o celular encerrou o app à força '
-              'e, até ele ser aberto de novo, nada tocou. Já reativei tudo. Para não se repetir, siga a dica abaixo.',
+          why: 'Em ${fmtDate(r.wipedAt!)} às ${fmtTime(r.wipedAt!)} o celular fechou o app à força e apagou '
+              '${r.wipedCount} ${r.wipedCount == 1 ? 'lembrete agendado' : 'lembretes agendados'}: até o app ser aberto de novo, '
+              'nada tocaria. Já reativei tudo. Para não se repetir, siga a dica abaixo.',
           action: 'Entendi',
           onFix: () async {
             await NativeAlarms.clearWiped();

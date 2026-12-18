@@ -357,54 +357,47 @@ object AlarmEngine {
     private const val KEY_WIPED_AT = "wipedAt"
     private const val KEY_WIPED_COUNT = "wipedCount"
 
-    /** Se o Android ainda tem o alarme deste id (o "forçar parada" apaga todos). */
-    private fun isArmed(context: Context, id: Int): Boolean {
-        val intent = Intent(context, AlarmReceiver::class.java).apply {
-            action = ACTION_FIRE
-            data = Uri.parse("meuremedio://alarme/$id")
-        }
-        return PendingIntent.getBroadcast(
-            context, id, intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        ) != null
-    }
+    private const val KEY_EXIT_SEEN = "exitSeen"
 
     /**
-     * Confere, ao abrir o app (antes de rearmar), se os alarmes gravados
-     * ainda existem no Android. Quando o celular encerra o app "à força"
-     * (forçar parada, limpeza do fabricante ao fechar/limpar recentes), o
-     * Android apaga todos os alarmes do app — e nenhum lembrete toca até
-     * o app ser aberto de novo. Registra o ocorrido e devolve quantos sumiram.
+     * Confere, ao abrir o app (antes de rearmar), se desde a última vez o
+     * Android encerrou o app "à força" (forçar parada, limpeza do
+     * fabricante ao fechar/limpar recentes). Esse tipo de encerramento
+     * apaga TODOS os alarmes do app — nenhum lembrete toca até o app ser
+     * aberto de novo. A fonte é o registro oficial de encerramentos do
+     * Android (11+). Registra o ocorrido, rearma tudo e devolve quantos
+     * lembretes estavam gravados quando aconteceu.
      */
     @Synchronized
     fun checkWiped(context: Context): Int {
-        val now = System.currentTimeMillis()
-        val future = loadEntries(context).filter { it.value.optLong("at") > now + 5_000 }
-        if (future.isEmpty()) return 0
-        val lost = future.keys.count { !isArmed(context, it) }
-        // Logo depois de uma atualização do app, o Android pode ainda não ter
-        // rearmado: conserta, mas não acusa o celular.
-        val justUpdated = try {
-            now - context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime < 10 * 60_000L
-        } catch (_: Exception) {
-            false
+        if (Build.VERSION.SDK_INT < 30) return 0
+        val p = prefs(context)
+        val seen = p.getLong(KEY_EXIT_SEEN, 0L)
+        val exits = exitHistory(context)
+        val newest = exits.maxOfOrNull { (it["at"] as? Long) ?: 0L } ?: 0L
+        val forced = exits.filter {
+            val at = (it["at"] as? Long) ?: 0L
+            val reason = (it["reason"] as? Int) ?: 0
+            at > seen && (reason == 10 || reason == 11)
         }
-        if (lost > 0 && justUpdated) {
-            rearmAll(context, "app recém-atualizado")
+        if (newest > seen) {
+            p.edit().putLong(KEY_EXIT_SEEN, newest).commit()
+        } else if (seen == 0L) {
+            p.edit().putLong(KEY_EXIT_SEEN, System.currentTimeMillis()).commit()
+        }
+        // Primeira conferência (sem marca anterior): só registra o ponto de partida.
+        if (seen == 0L || forced.isEmpty()) {
+            Log.i(TAG, "conferência: nenhum encerramento à força desde a última abertura")
             return 0
         }
-        if (lost > 0) {
-            prefs(context).edit()
-                .putLong(KEY_WIPED_AT, now)
-                .putInt(KEY_WIPED_COUNT, lost)
-                .commit()
-            Log.w(TAG, "lembretes apagados pelo sistema: $lost de ${future.size} (app encerrado à força?)")
-            // Volta tudo já, sem esperar o Dart.
-            rearmAll(context, "lembretes apagados pelo sistema")
-        } else {
-            Log.i(TAG, "conferência: ${future.size} lembretes continuam armados")
+        val when_ = forced.maxOf { (it["at"] as? Long) ?: 0L }
+        val stored = loadEntries(context).count { it.value.optLong("at") > when_ }
+        if (stored > 0) {
+            p.edit().putLong(KEY_WIPED_AT, when_).putInt(KEY_WIPED_COUNT, stored).commit()
         }
-        return lost
+        Log.w(TAG, "app encerrado à força ${forced.size}x; $stored lembretes tinham sido apagados — rearmando")
+        rearmAll(context, "lembretes apagados pelo sistema")
+        return stored
     }
 
     fun clearWiped(context: Context) {

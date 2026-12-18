@@ -42,7 +42,7 @@ adb shell wm dismiss-keyguard
 adb shell am start -W -n $PKG/.MainActivity
 sleep 6
 shot 5-app-depois
-alarmes() { adb shell dumpsys alarm | grep -c "meuremedio://alarme" ; }
+alarmes() { adb shell dumpsys alarm | grep -c "br.com.meuremedio.meu_remedio" ; }
 # --- Fechar pelos recentes (deslizar o card) ---
 SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); W=${SIZE%x*}; H=${SIZE#*x}
 adb shell input keyevent KEYCODE_APP_SWITCH
@@ -69,7 +69,7 @@ adb logcat -d > $OUT/logcat.txt
 echo "===== AUTOTEST ====="; grep -E "AUTOTEST|Falha" $OUT/logcat.txt | head -40
 echo "===== MOTOR NATIVO ====="; grep -E "MeuRemedioAlarme" $OUT/logcat.txt | head -40
 echo "===== PROTECAO ====="; grep -E "GuardianService|isForeground" $OUT/servicos-1.txt $OUT/servicos-2.txt $OUT/servicos-3.txt | grep -v infoAllow | head -10
-echo "===== SAUDE ====="; grep -E "AUTOTEST saude|apagados pelo sistema|conferência|removido dos recentes" $OUT/logcat.txt | head -10
+echo "===== SAUDE ====="; grep -E "AUTOTEST saude|apagados|encerrado à força|conferência|removido dos recentes" $OUT/logcat.txt | head -10
 echo "===== ERROS ====="; grep -iE "FATAL|AndroidRuntime|E/flutter|dexterous" $OUT/logcat.txt | head -40
 echo "===== NOTIFICACOES 1 ====="; grep -E "pkg=$PKG|android.title=" $OUT/notif-1.txt | head -20
 echo "===== NOTIFICACOES 2 ====="; grep -E "pkg=$PKG|android.title=" $OUT/notif-2.txt | head -20
