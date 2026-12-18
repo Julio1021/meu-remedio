@@ -48,32 +48,12 @@ def android():
         old.unlink()
     for old in (main / "java").rglob("MainActivity.java") if (main / "java").exists() else []:
         old.unlink()
-    for f in (PLAT / "android" / "kotlin").glob("*.kt"):
-        shutil.copy(f, kt / f.name)
-    done("Kotlin (MainActivity, motor nativo de lembretes e receivers)")
-    # Registra o AlarmsPlugin junto dos plugins do Flutter: assim a ponte
-    # do motor nativo existe também no isolate de fundo que trata
-    # TOMEI/ADIAR com o app fechado (ele reagenda os próximos lembretes).
-    registrant = (
-        app / "src" / "main" / "java" / "io" / "flutter" / "plugins"
-        / "GeneratedPluginRegistrant.java"
-    )
-    if registrant.exists():
-        s = registrant.read_text()
-        if "AlarmsPlugin" not in s:
-            marker = "public static void registerWith(@NonNull FlutterEngine flutterEngine) {"
-            if marker not in s:
-                sys.exit("GeneratedPluginRegistrant sem registerWith: não consegui registrar o AlarmsPlugin")
-            s = s.replace(
-                marker,
-                marker
-                + "\n    flutterEngine.getPlugins().add(new br.com.meuremedio.meu_remedio.AlarmsPlugin());",
-                1,
-            )
-            registrant.write_text(s)
-        done("AlarmsPlugin registrado (ponte nativa também em segundo plano)")
-    else:
-        sys.exit("GeneratedPluginRegistrant.java não encontrado: rode flutter create antes")
+    shutil.copy(PLAT / "android" / "kotlin" / "MainActivity.kt", kt / "MainActivity.kt")
+    done("MainActivity.kt (bateria, tela cheia, tela bloqueada)")
+    # O motor nativo de lembretes é o plugin local plugins/meu_remedio_alarms:
+    # o Flutter registra o AlarmsPlugin em todos os engines (inclusive o
+    # isolate de fundo do TOMEI/ADIAR) e mescla os receivers do manifest
+    # dele. Não mexer no GeneratedPluginRegistrant: ele é regenerado.
     done("keep.xml e proguard-rules.pro (recursos e classes das notificações no modo release)")
 
     kts = app / "build.gradle.kts"

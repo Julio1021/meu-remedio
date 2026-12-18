@@ -1,0 +1,21 @@
+name: meu_remedio_alarms
+description: >-
+  Motor nativo de lembretes do Meu Remédio (Android): entrega das doses por
+  receiver próprio, com reserva deduplicada. Plugin local, sem publicação.
+version: 1.0.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+  flutter: '>=3.27.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: br.com.meuremedio.meu_remedio
+        pluginClass: AlarmsPlugin
