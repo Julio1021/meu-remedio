@@ -37,6 +37,7 @@ sleep 6
 shot 5-app-depois
 adb logcat -d > $OUT/logcat.txt
 echo "===== AUTOTEST ====="; grep -E "AUTOTEST|Falha" $OUT/logcat.txt | head -40
+echo "===== MOTOR NATIVO ====="; grep -E "MeuRemedioAlarme" $OUT/logcat.txt | head -40
 echo "===== ERROS ====="; grep -iE "FATAL|AndroidRuntime|E/flutter|dexterous" $OUT/logcat.txt | head -40
 echo "===== NOTIFICACOES 1 ====="; grep -E "pkg=$PKG|android.title=" $OUT/notif-1.txt | head -20
 echo "===== NOTIFICACOES 2 ====="; grep -E "pkg=$PKG|android.title=" $OUT/notif-2.txt | head -20

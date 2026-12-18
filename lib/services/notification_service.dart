@@ -18,6 +18,7 @@ import '../data/models.dart';
 import '../data/settings.dart';
 import '../domain/schedule_engine.dart';
 import 'dose_service.dart';
+import 'native_alarms.dart';
 import 'system_bridge.dart';
 
 const actionTaken = 'taken';
@@ -88,8 +89,13 @@ class PermissionState {
 ///   bloqueada e mantém a notificação fixa até TOMEI/ADIAR;
 /// * repetições automáticas enquanto não houver resposta;
 /// * janela de 14 dias reprogramada ao abrir o app, ao voltar do segundo
-///   plano, a cada alteração e a cada resposta na própria notificação; o
-///   plugin restaura tudo após reiniciar o aparelho ou atualizar o app;
+///   plano, a cada alteração e a cada resposta na própria notificação;
+/// * no Android, a entrega principal é do motor nativo (AlarmEngine): o
+///   plano fica gravado no aparelho, cada dose dispara por receiver
+///   próprio sem acordar o Flutter, tudo é rearmado ao ligar o aparelho,
+///   atualizar o app ou mudar relógio/fuso/permissão — e as doses das
+///   próximas 48 h têm uma reserva pelo plugin 60 s depois, cancelada
+///   quando a entrega principal acontece (sem duplicar);
 /// * um aviso de manutenção é agendado antes do fim da janela, caso o app
 ///   fique muitos dias sem ser aberto.
 class NotificationService {
@@ -317,6 +323,7 @@ class NotificationService {
       return;
     }
     await plugin.cancelAll();
+    await NativeAlarms.cancelAll();
     await db.deleteRaw('customSound');
     await db.setRaw('mrSound', 'false');
     _gen = 'v4';
@@ -506,9 +513,13 @@ class NotificationService {
   static int _alertId(int medId, int kind) => 1500000000 + medId * 4 + kind; // 0 venc., 1 término, 2 estoque
 
   Future<void> cancelDose(int medId, DateTime scheduledAt) async {
-    for (var slot = 0; slot < 6; slot++) {
-      await plugin.cancel(doseId(medId, scheduledAt, slot));
+    final ids = [for (var slot = 0; slot < 6; slot++) doseId(medId, scheduledAt, slot)];
+    for (final id in ids) {
+      await plugin.cancel(id);
     }
+    // Também no motor nativo (com marcador, para uma entrega atrasada na
+    // fila do celular não ressuscitar uma dose já respondida).
+    await NativeAlarms.cancel(ids);
   }
 
   // ---------------------------------------------------------- detalhes
@@ -592,10 +603,108 @@ class NotificationService {
 
   bool _exact = true;
 
-  /// Agenda uma notificação no modo despertador (o mais confiável do
-  /// Android). Sem permissão de alarme exato, cai para o modo inexato.
+  /// Janela em que cada dose ganha também uma reserva pelo plugin, 60 s
+  /// depois do horário: se o celular segurar a entrega principal com o app
+  /// fechado, a reserva entrega com no máximo 1 minuto de atraso. Quando a
+  /// principal entrega no horário, ela cancela a reserva (sem duplicar).
+  static const backupWindow = Duration(hours: 48);
+  static const backupDelay = Duration(seconds: 60);
+  static const backupCap = 60;
+
+  static bool backupWanted(DateTime at, DateTime now) =>
+      at.isAfter(now) && !at.isAfter(now.add(backupWindow));
+
+  /// Monta o lembrete do motor nativo a partir dos mesmos detalhes que o
+  /// plugin usaria — canal, som, vibração, ações e tela cheia idênticos.
+  Map<String, Object?> buildNativeEntry(int id, DateTime at, String title, String body,
+      NotificationDetails details,
+      {String? payload, bool alarm = true, bool repeatDaily = false}) {
+    final a = details.android;
+    final channelId = a?.channelId ?? '';
+    final discreet = channelId.startsWith('dose_discreto');
+    final vibration = discreet ? false : (a?.enableVibration ?? true);
+    final pattern = a?.vibrationPattern ??
+        (vibration && channelId.startsWith('dose_') ? _vibration : null);
+    return {
+      'id': id,
+      'at': at.millisecondsSinceEpoch,
+      'wall': [at.year, at.month, at.day, at.hour, at.minute, at.second],
+      'armedAt': DateTime.now().millisecondsSinceEpoch,
+      'title': title,
+      'body': body,
+      'payload': payload,
+      'channelId': channelId,
+      'channelName': a?.channelName ?? 'Lembretes',
+      'channelDesc': a?.channelDescription,
+      'importance': a?.importance.value ?? Importance.high.value,
+      'priority': a?.priority.value ?? Priority.high.value,
+      'category': a?.category?.name,
+      'audioUsage': a?.audioAttributesUsage?.value ?? AudioAttributesUsage.notification.value,
+      'soundName': a?.sound is RawResourceAndroidNotificationSound ? a!.sound!.sound : null,
+      'playSound': discreet ? false : (a?.playSound ?? true),
+      'vibration': vibration,
+      'vibrationPattern': pattern?.toList(),
+      'fullScreen': a?.fullScreenIntent ?? false,
+      'ongoing': a?.ongoing ?? false,
+      'autoCancel': a?.autoCancel ?? true,
+      'timeoutMs': a?.timeoutAfter,
+      'insistent': a?.additionalFlags?.contains(4) ?? false,
+      'visibility': switch (a?.visibility) {
+        NotificationVisibility.private => 0,
+        NotificationVisibility.secret => -1,
+        _ => 1,
+      },
+      // ignore: deprecated_member_use
+      'color': a?.color?.value,
+      'ticker': a?.ticker,
+      'actions': [
+        for (final action in a?.actions ?? const <AndroidNotificationAction>[])
+          {'id': action.id, 'title': action.title},
+      ],
+      'alarmClock': alarm,
+      'repeatDaily': repeatDaily,
+    };
+  }
+
+  /// Reserva pelo plugin, 60 s depois (só doses próximas; ver [backupWindow]).
+  Future<void> _pluginBackup(int id, DateTime at, String title, String body,
+      NotificationDetails details, String? payload) async {
+    if (!backupWanted(at, DateTime.now())) return;
+    try {
+      await plugin.zonedSchedule(
+        id,
+        title,
+        body,
+        tz.TZDateTime.from(at.add(backupDelay), tz.local),
+        details,
+        androidScheduleMode:
+            _exact ? AndroidScheduleMode.alarmClock : AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: payload,
+      );
+    } catch (_) {
+      // Reserva é redundância: se ela falhar, o caminho principal segue.
+    }
+  }
+
+  /// Agenda um lembrete. No Android, o caminho principal é o motor nativo
+  /// (despertador para dose, exato para aviso), com reserva pelo plugin nas
+  /// doses próximas. Se a ponte nativa não responder, usa o caminho antigo
+  /// pelo plugin. Sem permissão de alarme exato, cai para o modo inexato e
+  /// avisa — nunca perde o lembrete em silêncio.
   Future<bool> _zoned(int id, DateTime at, String title, String body, NotificationDetails details,
       {String? payload, DateTimeComponents? match, bool alarm = true}) async {
+    if (Platform.isAndroid) {
+      final r = await NativeAlarms.schedule(buildNativeEntry(id, at, title, body, details,
+          payload: payload, alarm: alarm, repeatDaily: match == DateTimeComponents.time));
+      if (r != null) {
+        if (!r.exact) {
+          _exact = false;
+          lastError = 'O Android não liberou o alarme exato. Os avisos podem atrasar.';
+        }
+        if (alarm) await _pluginBackup(id, at, title, body, details, payload);
+        return true;
+      }
+    }
     final when = tz.TZDateTime.from(at, tz.local);
     final mode = !_exact
         ? AndroidScheduleMode.inexactAllowWhileIdle
@@ -791,6 +900,12 @@ class NotificationService {
 
   Future<List<PendingNotificationRequest>> pending() => plugin.pendingNotificationRequests();
 
+  /// Cancela tudo (plano nativo, reservas e avisos na tela) — apagar dados.
+  Future<void> cancelAll() async {
+    await plugin.cancelAll();
+    await NativeAlarms.cancelAll();
+  }
+
   // ---------------------------------------------------------- reagendamento
   bool _busy = false;
   bool _again = false;
@@ -825,7 +940,8 @@ class NotificationService {
     // Só os remédios de exemplo do perfil de demonstração ficam sem alarme.
     // Qualquer remédio cadastrado pela pessoa toca, em qualquer perfil.
     final demoId = await db.demoProfileId();
-    final meds = (await db.allMedications())
+    final allMeds = await db.allMedications();
+    final meds = allMeds
         .where((m) => m.status == MedStatus.active && !(m.profileId == demoId && m.name.endsWith('(exemplo)')))
         .toList();
     final names = {for (final p in profiles) p.id!: p.name};
@@ -908,65 +1024,142 @@ class NotificationService {
     };
     planned.removeWhere((p) => fresh.contains('${p.payload.medId}|${dtKey(p.payload.scheduledAt)}'));
 
-    // Sincroniza com o que já está agendado no sistema: cancela só o que saiu
-    // do plano (nunca apaga avisos já na tela) e reagenda só o que mudou.
-    // Resumo, manutenção e avisos de remédios ativos não são cancelados aqui:
-    // são regravados logo abaixo (se o processo for encerrado no meio, não se
-    // perdem).
     final plan = planned.take(cap).toList();
-    final planIds = {for (final p in plan) p.id};
-    final activeIds = {for (final m in meds) m.id!};
-    bool keep(int id) {
-      if (id == testId) return true;
-      if (id == _maintenanceId) return planned.length > 3;
-      if (id == _summaryId) return s.dailySummary;
-      if (id >= 1500000000) return activeIds.contains((id - 1500000000) ~/ 4);
-      return false;
-    }
-
-    final pendingNow = await plugin.pendingNotificationRequests();
-    final pendingIds = <int>{};
-    for (final r in pendingNow) {
-      pendingIds.add(r.id);
-      if (!planIds.contains(r.id) && !keep(r.id)) await plugin.cancel(r.id);
-    }
-    final settingsSig = s.notificationSignature;
-    if (settingsSig != _lastSettingsSig) _signatures.clear();
-    _lastSettingsSig = settingsSig;
     var ok = 0;
     DateTime? last;
-    for (final p in plan) {
-      final adv = p.id % 8 == 5;
-      final sig = '${p.at.millisecondsSinceEpoch}|${p.title}|${p.body}|${p.med.color}|${p.med.silent}|${p.timeout?.inMinutes}';
-      if (pendingIds.contains(p.id) && _signatures[p.id] == sig) {
-        ok++;
-        last = p.at;
-        continue;
+    var nativeDone = false;
+
+    if (Platform.isAndroid) {
+      // Caminho principal: o plano inteiro vai para o motor nativo numa
+      // chamada só — ele grava, rearma todos (conserta alarme derrubado
+      // pelo celular) e cancela os que saíram do plano.
+      final entries = [
+        for (final p in plan)
+          buildNativeEntry(
+            p.id,
+            p.at,
+            p.title,
+            p.body,
+            _doseDetails(p.med, s, p.body,
+                timeout: p.timeout, advance: p.id % 8 == 5, actions: p.id % 8 != 5),
+            payload: p.payload.encode(),
+            alarm: p.id % 8 != 5,
+          ),
+      ];
+      final r = await NativeAlarms.sync(entries);
+      if (r != null) {
+        nativeDone = true;
+        ok = r.armed;
+        last = plan.isEmpty ? null : plan.last.at;
+        if (!r.exact) {
+          _exact = false;
+          lastError = 'O Android não liberou o alarme exato. Os avisos podem atrasar.';
+        }
+        // Reserva pelo plugin só para as doses próximas (60 s depois).
+        final backups = plan
+            .where((p) => p.id % 8 != 5 && backupWanted(p.at, now))
+            .take(backupCap)
+            .toList();
+        final backupIds = {for (final p in backups) p.id};
+        // Limpa pendências do plugin que não são reserva nem teste: plano
+        // da versão anterior, resumo/manutenção/avisos (agora nativos).
+        // Aviso já na tela nunca é apagado: só a reserva dele é cancelada.
+        var shownIds = <int>{};
+        try {
+          shownIds = {for (final n in await _android?.getActiveNotifications() ?? const []) n.id};
+        } catch (_) {}
+        final pendingIds = <int>{};
+        for (final req in await plugin.pendingNotificationRequests()) {
+          pendingIds.add(req.id);
+          if (req.id == testId || backupIds.contains(req.id)) continue;
+          if (shownIds.contains(req.id)) {
+            await NativeAlarms.cancel([req.id]);
+          } else {
+            await plugin.cancel(req.id);
+          }
+        }
+        final settingsSig = s.notificationSignature;
+        if (settingsSig != _lastSettingsSig) _signatures.clear();
+        _lastSettingsSig = settingsSig;
+        for (final p in backups) {
+          // Reserva já agendada igual não é refeita a cada volta ao app.
+          final sig = 'reserva|${p.at.millisecondsSinceEpoch}|${p.title}|${p.body}|${p.timeout?.inMinutes}';
+          if (pendingIds.contains(p.id) && _signatures[p.id] == sig) continue;
+          _signatures[p.id] = sig;
+          await _pluginBackup(
+            p.id,
+            p.at,
+            p.title,
+            p.body,
+            _doseDetails(p.med, s, p.body, timeout: p.timeout),
+            p.payload.encode(),
+          );
+        }
       }
-      _signatures[p.id] = sig;
-      final done = await _zoned(
-        p.id,
-        p.at,
-        p.title,
-        p.body,
-        _doseDetails(p.med, s, p.body, timeout: p.timeout, advance: adv, actions: !adv),
-        payload: p.payload.encode(),
-        alarm: !adv,
-      );
-      if (done) {
-        ok++;
-        last = p.at;
+    }
+
+    if (!nativeDone) {
+      // iOS (ou ponte nativa indisponível): sincroniza pelo plugin, como
+      // antes — cancela só o que saiu do plano e reagenda só o que mudou.
+      // Resumo, manutenção e avisos de remédios ativos não são cancelados
+      // aqui: são regravados logo abaixo.
+      final planIds = {for (final p in plan) p.id};
+      final activeIds = {for (final m in meds) m.id!};
+      bool keep(int id) {
+        if (id == testId) return true;
+        if (id == _maintenanceId) return planned.length > 3;
+        if (id == _summaryId) return s.dailySummary;
+        if (id >= 1500000000) return activeIds.contains((id - 1500000000) ~/ 4);
+        return false;
+      }
+
+      final pendingNow = await plugin.pendingNotificationRequests();
+      final pendingIds = <int>{};
+      for (final r in pendingNow) {
+        pendingIds.add(r.id);
+        if (!planIds.contains(r.id) && !keep(r.id)) await plugin.cancel(r.id);
+      }
+      final settingsSig = s.notificationSignature;
+      if (settingsSig != _lastSettingsSig) _signatures.clear();
+      _lastSettingsSig = settingsSig;
+      for (final p in plan) {
+        final adv = p.id % 8 == 5;
+        final sig = '${p.at.millisecondsSinceEpoch}|${p.title}|${p.body}|${p.med.color}|${p.med.silent}|${p.timeout?.inMinutes}';
+        if (pendingIds.contains(p.id) && _signatures[p.id] == sig) {
+          ok++;
+          last = p.at;
+          continue;
+        }
+        _signatures[p.id] = sig;
+        final done = await _zoned(
+          p.id,
+          p.at,
+          p.title,
+          p.body,
+          _doseDetails(p.med, s, p.body, timeout: p.timeout, advance: adv, actions: !adv),
+          payload: p.payload.encode(),
+          alarm: !adv,
+        );
+        if (done) {
+          ok++;
+          last = p.at;
+        }
       }
     }
     lastScheduledCount = ok;
     lastRescheduleAt = DateTime.now();
     nextReminderAt = planned.where((p) => p.id % 8 == 0).map((p) => p.at).firstOrNull;
 
+    // Avisos fora do plano de doses que devem continuar existindo; os
+    // demais são cancelados no motor nativo no fim (ex.: resumo desligado).
+    final desiredAlerts = <int>{};
+
     // Manutenção: se o app não for aberto até perto do fim da janela, avisa.
     if (last != null && planned.length > 3) {
       var at = last.subtract(const Duration(days: 1));
       at = DateTime(at.year, at.month, at.day, 9, 30);
       if (at.isAfter(now.add(const Duration(hours: 12)))) {
+        desiredAlerts.add(_maintenanceId);
         await _zoned(
           _maintenanceId,
           at,
@@ -985,6 +1178,7 @@ class NotificationService {
         final at = DateTime(exp.year, exp.month, exp.day - 7, 9);
         if (at.isAfter(now)) {
           final name = s.privacyMode ? 'Um remédio' : med.displayName;
+          desiredAlerts.add(_alertId(med.id!, 0));
           await _zoned(_alertId(med.id!, 0), at, 'Remédio perto do vencimento',
               '$name vence em ${fmtDate(exp)}. Confira a embalagem.', _alertDetails(),
               alarm: false);
@@ -997,6 +1191,7 @@ class NotificationService {
         final at = DateTime(end.year, end.month, end.day - 2, 9);
         if (at.isAfter(now)) {
           final name = s.privacyMode ? 'Um tratamento' : 'O tratamento com ${med.displayName}';
+          desiredAlerts.add(_alertId(med.id!, 1));
           await _zoned(_alertId(med.id!, 1), at, 'Tratamento terminando',
               '$name termina em ${fmtDate(end)}.', _alertDetails(),
               alarm: false);
@@ -1008,6 +1203,7 @@ class NotificationService {
       final (h, m) = parseHm(s.dailySummaryTime);
       var at = DateTime(now.year, now.month, now.day, h, m);
       if (!at.isAfter(now)) at = at.add(const Duration(days: 1));
+      desiredAlerts.add(_summaryId);
       await _zoned(
         _summaryId,
         at,
@@ -1021,6 +1217,15 @@ class NotificationService {
         match: DateTimeComponents.time,
         alarm: false,
       );
+    }
+
+    if (Platform.isAndroid) {
+      final stale = <int>[
+        _summaryId,
+        _maintenanceId,
+        for (final m in allMeds) ...[_alertId(m.id!, 0), _alertId(m.id!, 1)],
+      ].where((id) => !desiredAlerts.contains(id)).toList();
+      if (stale.isNotEmpty) await NativeAlarms.cancel(stale);
     }
   }
 }

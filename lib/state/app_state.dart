@@ -454,7 +454,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> wipeEverything() async {
     await db.wipeAll();
-    await notifications.plugin.cancelAll();
+    await notifications.cancelAll();
     if (!testMode) await BackupService.deleteLocalFiles();
     settings = const AppSettings();
     await db.saveSettings(settings);

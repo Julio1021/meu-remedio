@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meu_remedio/data/settings.dart';
 import 'package:meu_remedio/services/notification_service.dart';
@@ -27,6 +28,82 @@ void main() {
     test('sem vibração e volume de notificação mantêm os canais antigos', () {
       expect(NotificationService.instance.doseChannelId(const AppSettings(vibration: false)), 'dose_alarme_sem_vibrar_v2');
       expect(NotificationService.instance.doseChannelId(const AppSettings(alarmSound: false)), 'dose_normal_v2');
+    });
+  });
+
+  group('Motor nativo de lembretes', () {
+    test('lembrete nativo carrega canal, ações e tela cheia da dose', () {
+      final at = DateTime(2026, 12, 18, 8, 30);
+      final entry = NotificationService.instance.buildNativeEntry(
+        42,
+        at,
+        'Hora do remédio',
+        'Dipirona — 1 comprimido',
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'dose_alarme_v2',
+            'Doses (alarme)',
+            importance: Importance.max,
+            priority: Priority.max,
+            category: AndroidNotificationCategory.alarm,
+            audioAttributesUsage: AudioAttributesUsage.alarm,
+            fullScreenIntent: true,
+            ongoing: true,
+            autoCancel: false,
+            timeoutAfter: 600000,
+            actions: [
+              AndroidNotificationAction('taken', 'TOMEI', cancelNotification: true),
+              AndroidNotificationAction('snooze', 'EM 10 MIN', cancelNotification: true),
+            ],
+          ),
+        ),
+        payload: '{"t":"dose"}',
+      );
+      expect(entry['id'], 42);
+      expect(entry['at'], at.millisecondsSinceEpoch);
+      expect(entry['wall'], [2026, 12, 18, 8, 30, 0]);
+      expect(entry['channelId'], 'dose_alarme_v2');
+      expect(entry['category'], 'alarm');
+      expect(entry['audioUsage'], 4); // USAGE_ALARM
+      expect(entry['fullScreen'], isTrue);
+      expect(entry['ongoing'], isTrue);
+      expect(entry['autoCancel'], isFalse);
+      expect(entry['timeoutMs'], 600000);
+      expect(entry['alarmClock'], isTrue);
+      expect(entry['playSound'], isTrue);
+      expect(entry['vibrationPattern'], isNotNull);
+      final actions = entry['actions'] as List;
+      expect(actions.length, 2);
+      expect((actions.first as Map)['id'], 'taken');
+    });
+
+    test('remédio discreto continua sem som nem vibração no nativo', () {
+      final entry = NotificationService.instance.buildNativeEntry(
+        7,
+        DateTime(2026, 12, 18, 9),
+        'Lembrete',
+        'Você tem um lembrete.',
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'dose_discreto_v2',
+            'Doses (discretas)',
+            importance: Importance.high,
+            playSound: true,
+            enableVibration: true,
+          ),
+        ),
+      );
+      expect(entry['playSound'], isFalse);
+      expect(entry['vibration'], isFalse);
+      expect(entry['vibrationPattern'], isNull);
+    });
+
+    test('reserva só para doses das próximas 48 h', () {
+      final now = DateTime(2026, 12, 18, 8);
+      expect(NotificationService.backupWanted(now.add(const Duration(minutes: 1)), now), isTrue);
+      expect(NotificationService.backupWanted(now.add(const Duration(hours: 48)), now), isTrue);
+      expect(NotificationService.backupWanted(now.add(const Duration(hours: 49)), now), isFalse);
+      expect(NotificationService.backupWanted(now.subtract(const Duration(minutes: 1)), now), isFalse);
     });
   });
 

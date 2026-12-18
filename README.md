@@ -112,9 +112,14 @@ Uma dose pendente **nunca** vira tomada automaticamente, e doses não confirmada
   desconta o estoque, cancela as repetições e, se for o caso, avisa estoque baixo.
 - Repetição se não houver resposta (intervalo e quantidade configuráveis), aviso antecipado opcional,
   avisos de vencimento (7 dias antes), término de tratamento (2 dias antes) e resumo diário.
-- **Janela de agendamento**: 7 dias no Android e ~56 lembretes no iOS (limite de 64 do sistema). A janela é
+- **Janela de agendamento**: 14 dias no Android e ~56 lembretes no iOS (limite de 64 do sistema). A janela é
   recalculada ao abrir o app, ao voltar do segundo plano, a cada alteração/registro e após troca de fuso.
-  O plugin restaura os agendamentos após reiniciar o aparelho ou atualizar o app.
+- **Entrega no Android (motor nativo)**: o plano fica gravado no aparelho e cada dose dispara por um receiver
+  próprio (`AlarmEngine`), com `setAlarmClock` e a tela do app como destino do despertador — sem depender de o
+  Flutter acordar com o app fechado. Tudo é rearmado ao ligar o aparelho, atualizar o app ou mudar
+  relógio/fuso/permissão de alarme exato. As doses das próximas 48 h têm ainda uma reserva pelo plugin
+  60 s depois do horário, cancelada quando a entrega principal acontece: se o fabricante segurar a primeira,
+  a reserva entrega com no máximo 1 minuto de atraso, sem duplicar o aviso.
 - Horários são guardados como "horário de parede" (08:00 continua 08:00 após mudar de fuso/horário de verão).
 - Alarmes exatos: se a permissão for negada, o app usa o modo inexato e avisa o usuário.
 - Modo de privacidade: notificações sem nome/dose e ocultas na tela bloqueada.
