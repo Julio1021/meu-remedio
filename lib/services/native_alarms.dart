@@ -63,6 +63,24 @@ class NativeAlarms {
     } catch (_) {}
   }
 
+  /// Investigação: se o celular apagou os alarmes com o app fechado e como
+  /// o Android registrou os últimos encerramentos do app.
+  static Future<Map<String, Object?>> health() async {
+    if (!Platform.isAndroid) return const {};
+    try {
+      return await _ch.invokeMapMethod<String, Object?>('health') ?? const {};
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  static Future<void> clearWiped() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _ch.invokeMethod<bool>('clearWiped');
+    } catch (_) {}
+  }
+
   /// Diagnóstico: quantos lembretes estão gravados/armados no Android.
   static Future<Map<String, Object?>> diag() async {
     if (!Platform.isAndroid) return const {};

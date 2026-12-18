@@ -353,6 +353,95 @@ object AlarmEngine {
         if (changed) saveMarkers(context, KEY_CANCELLED, cancelled)
     }
 
+    // ------------------------------------------------- investigação
+    private const val KEY_WIPED_AT = "wipedAt"
+    private const val KEY_WIPED_COUNT = "wipedCount"
+
+    /** Se o Android ainda tem o alarme deste id (o "forçar parada" apaga todos). */
+    private fun isArmed(context: Context, id: Int): Boolean {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = ACTION_FIRE
+            data = Uri.parse("meuremedio://alarme/$id")
+        }
+        return PendingIntent.getBroadcast(
+            context, id, intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        ) != null
+    }
+
+    /**
+     * Confere, ao abrir o app (antes de rearmar), se os alarmes gravados
+     * ainda existem no Android. Quando o celular encerra o app "à força"
+     * (forçar parada, limpeza do fabricante ao fechar/limpar recentes), o
+     * Android apaga todos os alarmes do app — e nenhum lembrete toca até
+     * o app ser aberto de novo. Registra o ocorrido e devolve quantos sumiram.
+     */
+    @Synchronized
+    fun checkWiped(context: Context): Int {
+        val now = System.currentTimeMillis()
+        val future = loadEntries(context).filter { it.value.optLong("at") > now + 5_000 }
+        if (future.isEmpty()) return 0
+        val lost = future.keys.count { !isArmed(context, it) }
+        // Logo depois de uma atualização do app, o Android pode ainda não ter
+        // rearmado: conserta, mas não acusa o celular.
+        val justUpdated = try {
+            now - context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime < 10 * 60_000L
+        } catch (_: Exception) {
+            false
+        }
+        if (lost > 0 && justUpdated) {
+            rearmAll(context, "app recém-atualizado")
+            return 0
+        }
+        if (lost > 0) {
+            prefs(context).edit()
+                .putLong(KEY_WIPED_AT, now)
+                .putInt(KEY_WIPED_COUNT, lost)
+                .commit()
+            Log.w(TAG, "lembretes apagados pelo sistema: $lost de ${future.size} (app encerrado à força?)")
+            // Volta tudo já, sem esperar o Dart.
+            rearmAll(context, "lembretes apagados pelo sistema")
+        } else {
+            Log.i(TAG, "conferência: ${future.size} lembretes continuam armados")
+        }
+        return lost
+    }
+
+    fun clearWiped(context: Context) {
+        prefs(context).edit().remove(KEY_WIPED_AT).remove(KEY_WIPED_COUNT).commit()
+    }
+
+    /** Últimos encerramentos do app, como o Android registrou (Android 11+). */
+    fun exitHistory(context: Context): List<Map<String, Any?>> {
+        if (Build.VERSION.SDK_INT < 30) return emptyList()
+        return try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            am.getHistoricalProcessExitReasons(context.packageName, 0, 8)
+                .filter { it.processName == context.packageName }
+                .map {
+                    mapOf(
+                        "reason" to it.reason,
+                        "description" to (it.description ?: ""),
+                        "at" to it.timestamp,
+                        "importance" to it.importance
+                    )
+                }
+        } catch (e: Exception) {
+            Log.w(TAG, "sem histórico de encerramento: $e")
+            emptyList()
+        }
+    }
+
+    fun health(context: Context): Map<String, Any?> {
+        val p = prefs(context)
+        return mapOf(
+            "wipedAt" to p.getLong(KEY_WIPED_AT, 0L),
+            "wipedCount" to p.getInt(KEY_WIPED_COUNT, 0),
+            "exits" to exitHistory(context),
+            "guardian" to GuardianService.isEnabled(context)
+        )
+    }
+
     fun diag(context: Context): Map<String, Any?> {
         val entries = loadEntries(context)
         val now = System.currentTimeMillis()

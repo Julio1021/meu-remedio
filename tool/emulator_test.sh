@@ -42,10 +42,34 @@ adb shell wm dismiss-keyguard
 adb shell am start -W -n $PKG/.MainActivity
 sleep 6
 shot 5-app-depois
+alarmes() { adb shell dumpsys alarm | grep -c "meuremedio://alarme" ; }
+# --- Fechar pelos recentes (deslizar o card) ---
+SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); W=${SIZE%x*}; H=${SIZE#*x}
+adb shell input keyevent KEYCODE_APP_SWITCH
+sleep 3
+shot 6-recentes
+adb shell input swipe $((W/2)) $((H/2)) $((W/2)) $((H/12)) 250
+sleep 4
+shot 7-depois-de-deslizar
+adb shell input keyevent KEYCODE_HOME
+sleep 3
+echo "ALARMES depois de deslizar: $(alarmes)"
+adb shell pidof $PKG && echo "PROCESSO vivo depois de deslizar" || echo "PROCESSO morto depois de deslizar"
+adb shell dumpsys activity services $PKG > $OUT/servicos-3.txt
+# --- Forçar parada (o que alguns fabricantes fazem ao limpar) ---
+echo "ALARMES antes de forçar parada: $(alarmes)"
+adb shell am force-stop $PKG
+sleep 2
+echo "ALARMES depois de forçar parada: $(alarmes)"
+adb shell am start -W -n $PKG/.MainActivity
+sleep 15
+echo "ALARMES depois de reabrir: $(alarmes)"
+shot 8-reaberto
 adb logcat -d > $OUT/logcat.txt
 echo "===== AUTOTEST ====="; grep -E "AUTOTEST|Falha" $OUT/logcat.txt | head -40
 echo "===== MOTOR NATIVO ====="; grep -E "MeuRemedioAlarme" $OUT/logcat.txt | head -40
-echo "===== PROTECAO ====="; grep -E "GuardianService|isForeground|foregroundServiceType" $OUT/servicos-1.txt $OUT/servicos-2.txt | head -10
+echo "===== PROTECAO ====="; grep -E "GuardianService|isForeground" $OUT/servicos-1.txt $OUT/servicos-2.txt $OUT/servicos-3.txt | grep -v infoAllow | head -10
+echo "===== SAUDE ====="; grep -E "AUTOTEST saude|apagados pelo sistema|conferência|removido dos recentes" $OUT/logcat.txt | head -10
 echo "===== ERROS ====="; grep -iE "FATAL|AndroidRuntime|E/flutter|dexterous" $OUT/logcat.txt | head -40
 echo "===== NOTIFICACOES 1 ====="; grep -E "pkg=$PKG|android.title=" $OUT/notif-1.txt | head -20
 echo "===== NOTIFICACOES 2 ====="; grep -E "pkg=$PKG|android.title=" $OUT/notif-2.txt | head -20

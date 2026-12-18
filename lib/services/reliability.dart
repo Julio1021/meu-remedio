@@ -1,8 +1,53 @@
 import 'dart:io';
 
 import '../data/settings.dart';
+import 'native_alarms.dart';
 import 'notification_service.dart';
 import 'system_bridge.dart';
+
+/// Um encerramento do app registrado pelo Android (Android 11+).
+class AppExit {
+  final int reason;
+  final String description;
+  final DateTime at;
+  const AppExit(this.reason, this.description, this.at);
+
+  /// Encerramentos que apagam todos os alarmes do app.
+  bool get wipesAlarms => reason == 10 || reason == 11;
+
+  /// Fechado pela lista de apps recentes.
+  bool get fromRecents => description.toLowerCase().contains('remove task');
+
+  String get label {
+    switch (reason) {
+      case 10:
+        return 'Fechado à força (forçar parada ou limpeza do celular). Isso apaga os alarmes.';
+      case 11:
+        return 'Parado pelo gerenciador de tarefas. Isso apaga os alarmes.';
+      case 1:
+        return 'O app terminou normalmente.';
+      case 3:
+        return 'Encerrado por falta de memória.';
+      case 4:
+      case 5:
+        return 'O app travou.';
+      case 6:
+        return 'O app parou de responder.';
+      case 8:
+        return 'Encerrado após mudança de permissão.';
+      case 9:
+        return 'Encerrado pelo celular por uso de bateria.';
+      case 14:
+        return 'Congelado pelo celular para economizar bateria.';
+      case 15:
+      case 16:
+        return 'Atualização do app.';
+      default:
+        if (fromRecents) return 'Fechado pela lista de apps recentes.';
+        return 'Encerrado pelo sistema.';
+    }
+  }
+}
 
 /// Diagnóstico de tudo que pode impedir um lembrete de tocar no Android.
 class ReliabilityReport {
@@ -23,7 +68,20 @@ class ReliabilityReport {
   /// Canal dos lembretes de dose, para abrir o ajuste certo no Android.
   final String? channelId;
 
+  /// Quando o celular apagou os alarmes com o app fechado (e quantos).
+  final DateTime? wipedAt;
+  final int wipedCount;
+
+  /// Últimos encerramentos do app, do mais recente ao mais antigo.
+  final List<AppExit> exits;
+
+  /// Os alarmes foram apagados nos últimos 7 dias.
+  bool get recentlyWiped => wipedAt != null && DateTime.now().difference(wipedAt!).inDays < 7;
+
   const ReliabilityReport({
+    this.wipedAt,
+    this.wipedCount = 0,
+    this.exits = const [],
     required this.notifications,
     required this.exactAlarms,
     required this.batteryUnrestricted,
@@ -44,6 +102,7 @@ class ReliabilityReport {
       (exactAlarms ? 0 : 1) +
       (channelProblem == null ? 0 : 1) +
       (batteryUnrestricted ? 0 : 1) +
+      (recentlyWiped ? 1 : 0) +
       (fullScreenWanted && !fullScreenAllowed ? 1 : 0);
 
   bool get allGood => problems == 0;
@@ -55,8 +114,10 @@ class ReliabilityReport {
       return 'Xiaomi/Redmi/POCO: em Configurações › Apps › Meu Remédio, ative "Início automático" e em "Economia de bateria" escolha "Sem restrições".';
     }
     if (m.contains('asus')) {
-      return 'Asus: libere a "Inicialização automática" do Meu Remédio (botão abaixo) e, em Configurações › Apps › Meu Remédio › Bateria, '
-          'escolha "Sem restrições". Sem isso, com o app fechado, o celular pode impedir que o lembrete apareça.';
+      return 'Asus: 1) libere a "Inicialização automática" do Meu Remédio (botão abaixo); '
+          '2) em Configurações › Apps › Meu Remédio › Bateria, escolha "Sem restrições"; '
+          '3) nos apps recentes, toque no cadeado do Meu Remédio (ou segure o card e escolha "Travar") e evite "Limpar tudo". '
+          'Sem o cadeado, fechar o app pelos recentes pode encerrá-lo à força e apagar os lembretes.';
     }
     if (m.contains('samsung')) {
       return 'Samsung: em Configurações › Bateria › Limites de uso em segundo plano, confira se o Meu Remédio não está em "Apps em suspensão".';
@@ -82,7 +143,21 @@ class ReliabilityReport {
   static Future<ReliabilityReport> check(NotificationService n, AppSettings s) async {
     final perm = await n.permissionState();
     final android = Platform.isAndroid;
+    final h = android ? await NativeAlarms.health() : const <String, Object?>{};
+    final wipedMs = (h['wipedAt'] as num?)?.toInt() ?? 0;
+    final exits = <AppExit>[
+      for (final e in (h['exits'] as List?) ?? const [])
+        if (e is Map)
+          AppExit(
+            (e['reason'] as num?)?.toInt() ?? 0,
+            '${e['description'] ?? ''}',
+            DateTime.fromMillisecondsSinceEpoch((e['at'] as num?)?.toInt() ?? 0),
+          ),
+    ]..sort((a, b) => b.at.compareTo(a.at));
     return ReliabilityReport(
+      wipedAt: wipedMs > 0 ? DateTime.fromMillisecondsSinceEpoch(wipedMs) : null,
+      wipedCount: (h['wipedCount'] as num?)?.toInt() ?? 0,
+      exits: exits,
       notifications: perm.notificationsEnabled,
       exactAlarms: perm.exactAlarmsAllowed,
       batteryUnrestricted: android ? await SystemBridge.isIgnoringBatteryOptimizations() : true,

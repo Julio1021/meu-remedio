@@ -38,6 +38,7 @@ class AutoTest {
         log('  id=${p.id} titulo=${p.title}');
       }
       log('motorNativo=${await NativeAlarms.diag()}');
+      log('saude=${await NativeAlarms.health()}');
       log('ultimoErro=${app.notifications.lastError}');
     } catch (e, st) {
       log('ERRO $e\n$st');

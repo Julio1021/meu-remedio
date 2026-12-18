@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/formatters.dart';
 import '../../core/theme.dart';
 import '../../data/settings.dart';
+import '../../services/native_alarms.dart';
 import '../../services/notification_service.dart';
 import '../../services/reliability.dart';
 import '../../services/system_bridge.dart';
@@ -76,6 +77,31 @@ class _ReliabilityScreenState extends State<ReliabilityScreen> with WidgetsBindi
                     label: const Text('Abrir inicialização automática'),
                   ),
                 ],
+              ]),
+            ),
+          ],
+          if (r != null && r.exits.isNotEmpty) ...[
+            const SectionTitle('Como o app foi fechado'),
+            Panel(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('O que o Android registrou nas últimas vezes em que o Meu Remédio foi encerrado:',
+                    style: context.tt.bodySmall?.copyWith(color: context.tones.ink2)),
+                const SizedBox(height: 8),
+                for (final e in r.exits.take(5))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(e.wipesAlarms ? Icons.error_rounded : Icons.circle,
+                          size: e.wipesAlarms ? 18 : 8, color: e.wipesAlarms ? AppColors.coral : context.tones.ink3),
+                      SizedBox(width: e.wipesAlarms ? 8 : 13),
+                      Expanded(
+                        child: Text.rich(TextSpan(children: [
+                          TextSpan(text: '${fmtDate(e.at)} ${fmtTime(e.at)}  ', style: const TextStyle(fontWeight: FontWeight.w700)),
+                          TextSpan(text: e.label),
+                        ]), style: context.tt.bodyMedium),
+                      ),
+                    ]),
+                  ),
               ]),
             ),
           ],
@@ -286,6 +312,20 @@ class ReliabilityChecklist extends StatelessWidget {
     final app = context.read<AppState>();
     final r = report;
     final items = <Widget>[
+      if (r != null && r.recentlyWiped)
+        _CheckItem(
+          ok: false,
+          icon: Icons.alarm_off_rounded,
+          title: 'O celular apagou seus lembretes',
+          why: 'Em ${fmtDate(r.wipedAt!)} às ${fmtTime(r.wipedAt!)}, ao abrir o app, ${r.wipedCount} '
+              '${r.wipedCount == 1 ? 'alarme tinha sumido' : 'alarmes tinham sumido'}: o celular encerrou o app à força '
+              'e, até ele ser aberto de novo, nada tocou. Já reativei tudo. Para não se repetir, siga a dica abaixo.',
+          action: 'Entendi',
+          onFix: () async {
+            await NativeAlarms.clearWiped();
+            await app.checkReliability();
+          },
+        ),
       _CheckItem(
         ok: r?.notifications ?? false,
         icon: Icons.notifications_active_rounded,

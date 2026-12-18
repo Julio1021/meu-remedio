@@ -16,11 +16,25 @@ import org.json.JSONObject
  * lembretes depois da resposta.
  */
 class AlarmsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
+    companion object {
+        @Volatile
+        private var checked = false
+    }
+
     private var channel: MethodChannel? = null
     private var context: Context? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
+        // Uma vez por processo, antes de qualquer rearmação: o celular
+        // apagou os alarmes enquanto o app estava fechado?
+        if (!checked) {
+            checked = true
+            try {
+                AlarmEngine.checkWiped(binding.applicationContext)
+            } catch (_: Exception) {
+            }
+        }
         channel = MethodChannel(binding.binaryMessenger, "meu_remedio/alarmes").also {
             it.setMethodCallHandler(this)
         }
@@ -63,6 +77,11 @@ class AlarmsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     result.success(true)
                 }
                 "diag" -> result.success(AlarmEngine.diag(ctx))
+                "health" -> result.success(AlarmEngine.health(ctx))
+                "clearWiped" -> {
+                    AlarmEngine.clearWiped(ctx)
+                    result.success(true)
+                }
                 "setGuardian" -> {
                     GuardianService.setEnabled(ctx, call.arguments as? Boolean ?: true)
                     result.success(true)
