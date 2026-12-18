@@ -14,6 +14,10 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Pedido para tirar o app da otimização de bateria -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Alarme da dose: tira o bloqueio de tela sem senha ao abrir (tela de deslizar) -->
+    <uses-permission android:name="android.permission.DISABLE_KEYGUARD" />
+    <!-- Acesso opcional ao "Não perturbe", liberado pela pessoa em Garantia dos lembretes -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
     <application
         android:label="Meu Remédio"

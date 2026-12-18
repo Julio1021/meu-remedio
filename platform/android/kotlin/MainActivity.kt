@@ -77,6 +77,12 @@ class MainActivity : FlutterActivity() {
             val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
             lockedAtAlarm = km.isKeyguardLocked
             setOverLock(true)
+            // Bloqueio sem senha (só deslizar): tira o bloqueio para a dose ficar
+            // na frente, como fazem os apps de alarme. Com senha, a tela da dose
+            // continua aparecendo por cima do bloqueio, sem pedir a senha.
+            if (lockedAtAlarm && !km.isKeyguardSecure && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                try { km.requestDismissKeyguard(this, null) } catch (_: Exception) {}
+            }
         }
     }
 
@@ -271,6 +277,17 @@ class MainActivity : FlutterActivity() {
                     "postNativeTest" -> result.success(postNativeTest(call.arguments as? String))
                     "openDndSettings" -> {
                         open(Intent("android.settings.ZEN_MODE_SETTINGS"), Intent(Settings.ACTION_SETTINGS))
+                        result.success(true)
+                    }
+                    "hasDndAccess" -> {
+                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                        result.success(nm.isNotificationPolicyAccessGranted)
+                    }
+                    "openDndAccessSettings" -> {
+                        open(
+                            Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS),
+                            Intent("android.settings.ZEN_MODE_SETTINGS")
+                        )
                         result.success(true)
                     }
                     "openAutoStart" -> result.success(openAutoStart())

@@ -377,6 +377,16 @@ class ReliabilityChecklist extends StatelessWidget {
             action: 'Permitir',
             onFix: SystemBridge.openFullScreenIntentSettings,
           ),
+        if (r != null)
+          _CheckItem(
+            ok: r.dndAccess,
+            warning: true,
+            icon: Icons.do_not_disturb_on_rounded,
+            title: 'Acesso ao Não perturbe (opcional)',
+            why: 'Libere o Meu Remédio na lista do Não perturbe para os lembretes passarem quando ele estiver ligado.',
+            action: 'Liberar',
+            onFix: SystemBridge.openDndAccessSettings,
+          ),
       ],
       if (r?.powerSave ?? false)
         const _CheckItem(

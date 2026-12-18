@@ -48,6 +48,12 @@ class SystemBridge {
   /// Abre o ajuste do Não perturbe.
   static Future<void> openDndSettings() => _call<bool>('openDndSettings');
 
+  /// Se o app tem acesso ao "Não perturbe" (opcional).
+  static Future<bool> hasDndAccess() async => await _call<bool>('hasDndAccess') ?? true;
+
+  /// Abre a lista de apps com acesso ao "Não perturbe".
+  static Future<void> openDndAccessSettings() => _call<bool>('openDndAccessSettings');
+
   static Future<bool> openAutoStart() async => await _call<bool>('openAutoStart') ?? false;
 
   static Future<void> openAppDetails() => _call<bool>('openAppDetails');

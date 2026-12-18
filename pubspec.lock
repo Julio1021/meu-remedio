@@ -509,6 +509,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.17.0"
+  meu_remedio_alarms:
+    dependency: "direct main"
+    description:
+      path: "plugins/meu_remedio_alarms"
+      relative: true
+    source: path
+    version: "1.0.0"
   mime:
     dependency: transitive
     description:

@@ -57,6 +57,9 @@ class ReliabilityReport {
   final bool fullScreenAllowed;
   final bool fullScreenWanted;
   final bool powerSave;
+
+  /// Acesso opcional ao "Não perturbe" (não conta como problema).
+  final bool dndAccess;
   final String manufacturer;
   final int scheduled;
   final DateTime? nextReminder;
@@ -88,6 +91,7 @@ class ReliabilityReport {
     required this.fullScreenAllowed,
     required this.fullScreenWanted,
     required this.powerSave,
+    this.dndAccess = true,
     required this.manufacturer,
     required this.scheduled,
     required this.nextReminder,
@@ -164,6 +168,7 @@ class ReliabilityReport {
       fullScreenAllowed: android ? await SystemBridge.canUseFullScreenIntent() : true,
       fullScreenWanted: s.fullScreen,
       powerSave: android ? await SystemBridge.isPowerSaveMode() : false,
+      dndAccess: android ? await SystemBridge.hasDndAccess() : true,
       manufacturer: android ? await SystemBridge.manufacturer() : '',
       scheduled: n.lastScheduledCount,
       nextReminder: n.nextReminderAt,
