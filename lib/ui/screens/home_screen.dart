@@ -15,7 +15,6 @@ import 'prn_screen.dart';
 import 'reflection_screen.dart';
 import 'profiles_screen.dart';
 import 'stock_detail_screen.dart';
-import 'water_screen.dart';
 
 /// Aba "Hoje": o que tomar agora, o dia em linha do tempo e a semana.
 class HomeScreen extends StatefulWidget {
@@ -97,7 +96,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             const SizedBox(height: 16),
                             const _AllDoneCard(),
                           ],
-                          const WaterHomeCard(),
                           _Shortcuts(),
                           if (app.settings.dailyReflection) ...[
                             const SizedBox(height: 12),
