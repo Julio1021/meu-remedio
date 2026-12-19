@@ -745,7 +745,7 @@ class _WaterHomeCardState extends State<WaterHomeCard> {
         padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WaterScreen())),
         child: Row(children: [
-          WaterGlass(fraction: f, width: 40, height: 54, drops: _drops, animate: !reduce),
+          WaterGlass(fraction: f, width: 40, height: 54, drops: _drops, animate: !reduce, ambient: false),
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

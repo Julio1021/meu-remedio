@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -19,6 +20,10 @@ class WaterGlass extends StatefulWidget {
   final double height;
   final int drops;
   final bool animate;
+
+  /// Ondas o tempo todo (tela da água). Desligado, as ondas só mexem por
+  /// alguns segundos depois de um gole (cartão da tela Hoje, poupa bateria).
+  final bool ambient;
   const WaterGlass({
     super.key,
     required this.fraction,
@@ -26,6 +31,7 @@ class WaterGlass extends StatefulWidget {
     this.height = 200,
     this.drops = 0,
     this.animate = true,
+    this.ambient = true,
   });
 
   @override
@@ -39,10 +45,22 @@ class _WaterGlassState extends State<WaterGlass> with TickerProviderStateMixin {
   late double _to = widget.fraction;
   late final AnimationController _fill = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100), value: 1);
 
+  Timer? _burstTimer;
+
   @override
   void initState() {
     super.initState();
-    if (widget.animate) _wave.repeat();
+    _startWaves();
+  }
+
+  void _startWaves() {
+    _burstTimer?.cancel();
+    if (!widget.animate) {
+      _wave.stop();
+      return;
+    }
+    if (!_wave.isAnimating) _wave.repeat();
+    if (!widget.ambient) _burstTimer = Timer(const Duration(milliseconds: 3200), () => _wave.stop());
   }
 
   @override
@@ -58,8 +76,8 @@ class _WaterGlassState extends State<WaterGlass> with TickerProviderStateMixin {
       }
     }
     if (old.drops != widget.drops && widget.animate) _drop.forward(from: 0);
-    if (old.animate != widget.animate) {
-      widget.animate ? _wave.repeat() : _wave.stop();
+    if (old.animate != widget.animate || old.ambient != widget.ambient || old.fraction != widget.fraction || old.drops != widget.drops) {
+      _startWaves();
     }
   }
 
@@ -67,6 +85,7 @@ class _WaterGlassState extends State<WaterGlass> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _burstTimer?.cancel();
     _wave.dispose();
     _drop.dispose();
     _fill.dispose();
