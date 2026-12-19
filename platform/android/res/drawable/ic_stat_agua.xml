@@ -1,0 +1,10 @@
+<!-- Ícone monocromático da barra de status dos lembretes de água (gota). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2.2c0,0 -6.8,7.4 -6.8,12.3c0,3.8 3,6.9 6.8,6.9s6.8,-3.1 6.8,-6.9C18.8,9.6 12,2.2 12,2.2zM9.1,14.6c0.3,1.6 1.4,2.7 3,3c0.4,0.1 0.6,0.4 0.5,0.8c-0.1,0.3 -0.3,0.5 -0.6,0.5c-0.1,0 -0.1,0 -0.2,0c-2.1,-0.4 -3.7,-2 -4.1,-4.1c-0.1,-0.4 0.2,-0.7 0.6,-0.8C8.7,13.9 9.1,14.2 9.1,14.6z" />
+</vector>

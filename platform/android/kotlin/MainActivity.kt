@@ -64,11 +64,13 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showOverLockIfAlarm(intent)
+        AguaBridge.aoAbrir(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         showOverLockIfAlarm(intent)
+        AguaBridge.aoAbrir(intent)
     }
 
     /** Aberto pela notificação de dose (inclusive em tela cheia): mostra sobre a tela bloqueada. */
@@ -224,6 +226,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Lembretes de água: canal próprio, separado de tudo dos remédios.
+        AguaBridge.registrar(this, flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "meu_remedio/sistema").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {

@@ -14,8 +14,8 @@ import 'medication_form_screen.dart';
 import 'prn_screen.dart';
 import 'reflection_screen.dart';
 import 'profiles_screen.dart';
-import 'reliability_screen.dart';
 import 'stock_detail_screen.dart';
+import 'water_screen.dart';
 
 /// Aba "Hoje": o que tomar agora, o dia em linha do tempo e a semana.
 class HomeScreen extends StatefulWidget {
@@ -53,7 +53,6 @@ class _HomeScreenState extends State<HomeScreen> {
     // Um dia escolhido que saiu da faixa (passou a meia-noite) volta para hoje.
     if (_picked != null && (_picked!.isBefore(weekFrom) || !_picked!.isBefore(weekTo))) _picked = null;
     final isToday = _day == today;
-    final problems = app.reliability?.problems ?? 0;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: context.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
@@ -72,7 +71,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 return ListView(
                   padding: const EdgeInsets.only(bottom: 32),
                   children: [
-                    _Header(problems: problems),
+                    const _Header(),
                     _GardenCaption(),
                     _WeekStrip(
                       from: weekFrom,
@@ -98,6 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             const SizedBox(height: 16),
                             const _AllDoneCard(),
                           ],
+                          const WaterHomeCard(),
                           _Shortcuts(),
                           if (app.settings.dailyReflection) ...[
                             const SizedBox(height: 12),
@@ -177,8 +177,7 @@ class _HomeScreenState extends State<HomeScreen> {
 /// Topo da tela Hoje: paisagem viva com o horário real, saudação e o
 /// "jardim do dia" (uma flor por dose de hoje).
 class _Header extends StatelessWidget {
-  final int problems;
-  const _Header({required this.problems});
+  const _Header();
 
   @override
   Widget build(BuildContext context) {
@@ -230,14 +229,6 @@ class _Header extends StatelessWidget {
             ]),
           ),
           const Spacer(),
-          _GlassRound(
-            onSky: onSky,
-            icon: problems > 0 ? Icons.gpp_maybe_outlined : Icons.verified_user_outlined,
-            tooltip: 'Garantia dos lembretes',
-            dot: problems > 0,
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReliabilityScreen())),
-          ),
-          const SizedBox(width: 8),
           _GlassRound(
             onSky: onSky,
             icon: Icons.add_rounded,
@@ -305,8 +296,7 @@ class _GlassRound extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
-  final bool dot;
-  const _GlassRound({required this.onSky, required this.icon, required this.tooltip, required this.onTap, this.dot = false});
+  const _GlassRound({required this.onSky, required this.icon, required this.tooltip, required this.onTap});
 
   @override
   Widget build(BuildContext context) => Tooltip(
@@ -326,23 +316,7 @@ class _GlassRound extends StatelessWidget {
               child: SizedBox(
                 width: context.isDark || onSky ? 46 : 50,
                 height: context.isDark || onSky ? 46 : 50,
-                child: Stack(alignment: Alignment.center, children: [
-                  Icon(icon, size: 22, color: onSky ? Colors.white : context.cs.onSurface),
-                  if (dot)
-                    Positioned(
-                      top: 11,
-                      right: 11,
-                      child: Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: AppColors.coral,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
-                        ),
-                      ),
-                    ),
-                ]),
+                child: Icon(icon, size: 22, color: onSky ? Colors.white : context.cs.onSurface),
               ),
             ),
           ),

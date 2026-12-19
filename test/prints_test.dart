@@ -35,6 +35,8 @@ import 'package:meu_remedio/ui/widgets/celebration.dart';
 import 'package:meu_remedio/data/phrases.dart';
 import 'package:meu_remedio/data/reflections.dart';
 import 'package:meu_remedio/ui/screens/reflection_screen.dart';
+import 'package:meu_remedio/ui/screens/water_screen.dart';
+import 'package:meu_remedio/services/water_service.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -332,6 +334,46 @@ void main() {
     final app = await _makeState(tester);
     await tester.pumpWidget(_wrap(app, const SettingsScreen()));
     await _shot(tester, '19-ajustes', height: 1700);
+  }, skip: !_enabled);
+
+  void sampleWater() {
+    final n = DateTime.now();
+    final days = <String, List<WaterSip>>{};
+    const totals = [2250, 1800, 2000, 2400, 2100, 2000];
+    for (var i = 0; i < totals.length; i++) {
+      final d = DateTime(n.year, n.month, n.day - (totals.length - i));
+      days[waterDayKey(d)] = [WaterSip(DateTime(d.year, d.month, d.day, 10), totals[i])];
+    }
+    final t = DateTime(n.year, n.month, n.day);
+    days[waterDayKey(t)] = [
+      WaterSip(t.add(const Duration(hours: 8, minutes: 10)), 250),
+      WaterSip(t.add(const Duration(hours: 10, minutes: 5)), 500),
+      WaterSip(t.add(const Duration(hours: 12, minutes: 40)), 250),
+      WaterSip(t.add(const Duration(hours: 14, minutes: 15)), 250),
+    ];
+    WaterStore.instance.useMemory(settings: const WaterSettings(reminders: true), days: days);
+  }
+
+  testWidgets('21 água', (tester) async {
+    final app = await _makeState(tester);
+    sampleWater();
+    await tester.pumpWidget(_wrap(app, const WaterScreen()));
+    await _shot(tester, '21-agua', height: 2300);
+  }, skip: !_enabled);
+
+  testWidgets('22 água escuro', (tester) async {
+    final app = await _makeState(tester);
+    sampleWater();
+    await tester.pumpWidget(_wrap(app, const WaterScreen(), mode: ThemeMode.dark));
+    await _shot(tester, '22-agua-escuro', height: 1200);
+  }, skip: !_enabled);
+
+  testWidgets('23 hoje com água', (tester) async {
+    final app = await _makeState(tester);
+    sampleWater();
+    app.reliability = _report();
+    await tester.pumpWidget(_wrap(app, const MainShell()));
+    await _shot(tester, '23-hoje-com-agua', height: 1700);
   }, skip: !_enabled);
 
   testWidgets('20 apresentação', (tester) async {

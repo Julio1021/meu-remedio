@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import 'core/theme.dart';
 import 'services/notification_service.dart';
+import 'services/water_service.dart';
 import 'state/app_state.dart';
 import 'ui/screens/alarm_screen.dart';
 import 'ui/screens/history_screen.dart';
@@ -12,6 +13,7 @@ import 'ui/screens/home_screen.dart';
 import 'ui/screens/medications_screen.dart';
 import 'ui/screens/onboarding_screen.dart';
 import 'ui/screens/profile_hub_screen.dart';
+import 'ui/screens/water_screen.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
 
@@ -113,17 +115,31 @@ class _MainShellState extends State<MainShell> {
     super.initState();
     _app = context.read<AppState>();
     _app.onDoseTap = _openAlarm;
+    WaterStore.instance.onOpenRequest = _openWater;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final p = _app.takePendingTap();
       if (p != null) _openAlarm(p);
+      if (WaterStore.instance.takeOpenRequest()) _openWater();
     });
   }
 
   @override
   void dispose() {
     _app.onDoseTap = null;
+    if (WaterStore.instance.onOpenRequest == _openWater) WaterStore.instance.onOpenRequest = null;
     super.dispose();
   }
+
+  /// Toque na notificação de água: abre a tela da água (nunca por cima do alarme de dose).
+  void _openWater() {
+    if (_alarmOpen || _waterOpen) return;
+    final nav = navigatorKey.currentState;
+    if (nav == null) return;
+    _waterOpen = true;
+    nav.push(MaterialPageRoute(builder: (_) => const WaterScreen())).whenComplete(() => _waterOpen = false);
+  }
+
+  bool _waterOpen = false;
 
   /// Toque (ou tela cheia) de uma notificação de dose: abre a tela de alarme.
   Future<void> _openAlarm(DosePayload p) async {

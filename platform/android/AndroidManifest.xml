@@ -60,6 +60,23 @@
             </intent-filter>
         </receiver>
 
+        <!-- Lembretes de água (AguaLembretes.kt): alarme e canal próprios,
+             separados dos lembretes de remédio. -->
+        <receiver
+            android:exported="false"
+            android:name=".AguaAlarmReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:exported="false"
+            android:name=".AguaAcaoReceiver" />
+
         <!-- Os receivers do motor nativo de lembretes vêm do plugin local
              plugins/meu_remedio_alarms (manifest dele, mesclado aqui). -->
 

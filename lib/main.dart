@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import 'app.dart';
 import 'services/autotest.dart';
+import 'services/water_service.dart';
 import 'state/app_state.dart';
 
 Future<void> main() async {
@@ -20,6 +21,13 @@ Future<void> main() async {
     debugPrint('Falha ao abrir o app: $e\n$st');
     state.failInit(e);
     return;
+  }
+  // Água: arquivo e lembretes próprios, separados dos remédios. Uma falha
+  // aqui nunca impede o app de abrir.
+  try {
+    await WaterStore.instance.init();
+  } catch (e) {
+    debugPrint('Água: $e');
   }
   if (AutoTest.enabled) await AutoTest.run(state);
 }

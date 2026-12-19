@@ -34,8 +34,9 @@ def android():
     done("AndroidManifest.xml (permissões e receivers de notificação)")
     dst = main / "res" / "drawable"
     dst.mkdir(parents=True, exist_ok=True)
-    shutil.copy(PLAT / "android" / "res" / "drawable" / "ic_stat_pill.xml", dst / "ic_stat_pill.xml")
-    done("ícone da notificação (ic_stat_pill)")
+    for f in sorted((PLAT / "android" / "res" / "drawable").glob("*.xml")):
+        shutil.copy(f, dst / f.name)
+    done("ícones das notificações (ic_stat_pill, ic_stat_agua)")
     res = PLAT / "android" / "res"
     for d in sorted(res.glob("mipmap-*")) + [res / "values"]:
         out = main / "res" / d.name
@@ -57,6 +58,8 @@ def android():
         old.unlink()
     shutil.copy(PLAT / "android" / "kotlin" / "MainActivity.kt", kt / "MainActivity.kt")
     done("MainActivity.kt (bateria, tela cheia, tela bloqueada)")
+    shutil.copy(PLAT / "android" / "kotlin" / "AguaLembretes.kt", kt / "AguaLembretes.kt")
+    done("AguaLembretes.kt (lembretes de água, separados dos remédios)")
     # O motor nativo de lembretes é o plugin local plugins/meu_remedio_alarms:
     # o Flutter registra o AlarmsPlugin em todos os engines (inclusive o
     # isolate de fundo do TOMEI/ADIAR) e mescla os receivers do manifest

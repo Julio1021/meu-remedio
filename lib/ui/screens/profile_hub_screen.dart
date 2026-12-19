@@ -12,6 +12,7 @@ import 'reliability_screen.dart';
 import 'reports_screen.dart';
 import 'settings_screen.dart';
 import 'stock_detail_screen.dart';
+import 'water_screen.dart';
 
 /// Aba "Mais": perfil, garantia dos lembretes e demais áreas do app.
 class ProfileHubScreen extends StatelessWidget {
@@ -73,6 +74,12 @@ class ProfileHubScreen extends StatelessWidget {
                 ]),
               ),
               SettingsGroup(title: 'Acompanhamento', children: [
+                SettingsTile(
+                    icon: Icons.water_drop_rounded,
+                    color: const Color(0xFF1D8FD1),
+                    title: 'Água',
+                    subtitle: 'Meta diária, sequência e lembretes',
+                    onTap: () => go(const WaterScreen())),
                 SettingsTile(
                     icon: Icons.bar_chart_rounded,
                     color: AppColors.info,
