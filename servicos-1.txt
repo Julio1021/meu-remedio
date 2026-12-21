@@ -1,0 +1,21 @@
+ACTIVITY MANAGER SERVICES (dumpsys activity services)
+  User 0 active services:
+  * ServiceRecord{49358fa u0 br.com.meuremedio.meu_remedio/.GuardianService}
+    intent={cmp=br.com.meuremedio.meu_remedio/.GuardianService}
+    packageName=br.com.meuremedio.meu_remedio
+    processName=br.com.meuremedio.meu_remedio
+    baseDir=/data/app/~~qZmbnUhSWX1GRrRB65kF5w==/br.com.meuremedio.meu_remedio-Cr3DKZKFzarsXy6ZpCKEMQ==/base.apk
+    dataDir=/data/user/0/br.com.meuremedio.meu_remedio
+    app=ProcessRecord{499cd55 2774:br.com.meuremedio.meu_remedio/u0a192}
+    mAllowWhileInUsePermissionInFgsReason=PROC_STATE_TOP
+    allowUiJobScheduling=true
+    recentCallingPackage=br.com.meuremedio.meu_remedio
+    recentCallingUid=10192
+    allowStartForeground=PROC_STATE_TOP
+    startForegroundCount=1
+    infoAllowStartForeground=[callingPackage: br.com.meuremedio.meu_remedio; callingUid: 10192; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { cmp=br.com.meuremedio.meu_remedio/.GuardianService }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:0; bindFromPackage:null: isBindService:false]
+    isForeground=true foregroundId=1400000009 types=40000000 foregroundNoti=Notification(channel=protecao_v1 shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x6a color=0x00000000 category=service vis=PRIVATE)
+    createTime=-24s727ms startingBgTimeout=--
+    lastActivity=-21s37ms restartTime=-24s724ms createdFromFg=true
+    startRequested=true delayedStop=false stopIfKilled=false callStart=true lastStartId=2
+ startCommandResult=1
