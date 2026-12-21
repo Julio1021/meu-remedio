@@ -276,8 +276,19 @@ class WaterStore extends ChangeNotifier with WidgetsBindingObserver {
       if (list.isEmpty) return;
       for (final e in list) {
         final l = e as List;
-        final sip = WaterSip(DateTime.fromMillisecondsSinceEpoch((l[0] as num).toInt()), (l[1] as num).toInt());
-        (_days[waterDayKey(sip.at)] ??= []).add(sip);
+        final at = DateTime.fromMillisecondsSinceEpoch((l[0] as num).toInt());
+        final ml = (l[1] as num).toInt();
+        if (ml < 0) {
+          // "Desfazer" tocado no widget: tira o último gole daquele dia
+          // (de preferência o de mesma quantidade).
+          final day = _days[waterDayKey(at)];
+          if (day == null || day.isEmpty) continue;
+          final i = day.lastIndexWhere((x) => x.ml == -ml && !x.at.isAfter(at));
+          day.removeAt(i >= 0 ? i : day.length - 1);
+          if (day.isEmpty) _days.remove(waterDayKey(at));
+          continue;
+        }
+        (_days[waterDayKey(at)] ??= []).add(WaterSip(at, ml));
       }
       for (final v in _days.values) {
         v.sort((a, b) => a.at.compareTo(b.at));
@@ -291,7 +302,8 @@ class WaterStore extends ChangeNotifier with WidgetsBindingObserver {
     if (!_native) return;
     final now = DateTime.now();
     final today = todayTotal;
-    final last = _days[waterDayKey(now)]?.lastOrNull?.at;
+    final lastSip = _days[waterDayKey(now)]?.lastOrNull;
+    final last = lastSip?.at;
     try {
       await _ch.invokeMethod('estado', {
         'on': settings.reminders,
@@ -304,6 +316,7 @@ class WaterStore extends ChangeNotifier with WidgetsBindingObserver {
         'base': today,
         'ultimo': last?.millisecondsSinceEpoch ?? 0,
         'seq': streakBefore(now),
+        'ultimoMl': lastSip?.ml ?? 0,
       });
     } catch (_) {}
   }
@@ -409,6 +422,27 @@ class WaterStore extends ChangeNotifier with WidgetsBindingObserver {
     try {
       await _ch.invokeMethod('testar');
     } catch (_) {}
+  }
+
+  /// Pede ao Android para colocar o widget da água na tela inicial.
+  /// Devolve false se o launcher não aceitar o pedido.
+  Future<bool> pinWidget() async {
+    if (!_native) return false;
+    try {
+      return await _ch.invokeMethod<bool>('fixarWidget') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Quantos widgets da água estão na tela inicial.
+  Future<int> widgetCount() async {
+    if (!_native) return 0;
+    try {
+      return await _ch.invokeMethod<int>('widgets') ?? 0;
+    } catch (_) {
+      return 0;
+    }
   }
 
   /// Se as notificações de água estão liberadas no Android.

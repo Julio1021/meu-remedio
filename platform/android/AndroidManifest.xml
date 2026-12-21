@@ -77,6 +77,19 @@
             android:exported="false"
             android:name=".AguaAcaoReceiver" />
 
+        <!-- Widget "Água do dia" na tela inicial (AguaWidget.kt). -->
+        <receiver
+            android:exported="false"
+            android:label="@string/aw_nome"
+            android:name=".AguaWidget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/agua_widget_info" />
+        </receiver>
+
         <!-- Os receivers do motor nativo de lembretes vêm do plugin local
              plugins/meu_remedio_alarms (manifest dele, mesclado aqui). -->
 

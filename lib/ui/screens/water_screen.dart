@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -130,6 +131,10 @@ class _WaterScreenState extends State<WaterScreen> {
           _ReminderSettings(store: store, onChanged: _checkChannel),
           SectionTitle('Meta'),
           _GoalSettings(store: store),
+          if (Platform.isAndroid) ...[
+            const SectionTitle('Na tela inicial'),
+            _WidgetCard(store: store),
+          ],
         ]),
         if (_party)
           Positioned.fill(
@@ -590,6 +595,82 @@ class _GoalSettings extends StatelessWidget {
           value: s.showOnHome,
           onChanged: (v) => store.updateSettings(s.copyWith(showOnHome: v)),
         ),
+      ]),
+    );
+  }
+}
+
+/// Convite para pôr o widget da água na tela inicial do celular.
+class _WidgetCard extends StatefulWidget {
+  final WaterStore store;
+  const _WidgetCard({required this.store});
+
+  @override
+  State<_WidgetCard> createState() => _WidgetCardState();
+}
+
+class _WidgetCardState extends State<_WidgetCard> with WidgetsBindingObserver {
+  int _count = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final n = await widget.store.widgetCount();
+    if (mounted) setState(() => _count = n);
+  }
+
+  Future<void> _pin() async {
+    final ok = await widget.store.pinWidget();
+    if (!mounted) return;
+    if (!ok) {
+      showSnack(context, 'Segure num espaço vazio da tela inicial › Widgets › Meu Remédio › "Água do dia".');
+    }
+    // O launcher confirma num aviso dele; ao voltar, a contagem atualiza.
+    Future.delayed(const Duration(seconds: 2), _refresh);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final has = _count > 0;
+    return Panel(
+      child: Row(children: [
+        Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(color: WaterColors.deep.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(16)),
+          child: Icon(has ? Icons.check_circle_rounded : Icons.widgets_rounded, color: WaterColors.deep, size: 28),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(has ? 'Widget na tela inicial' : 'Widget "Água do dia"', style: context.tt.titleSmall),
+            const SizedBox(height: 2),
+            Text(
+              has
+                  ? 'Registre goles direto da tela inicial, sem abrir o app.'
+                  : 'Seu copo na tela inicial: veja o progresso e registre um gole com um toque.',
+              style: context.tt.bodySmall?.copyWith(color: context.tones.ink2),
+            ),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        has ? TextButton(onPressed: _pin, child: const Text('Outro')) : FilledButton(onPressed: _pin, child: const Text('Adicionar')),
       ]),
     );
   }

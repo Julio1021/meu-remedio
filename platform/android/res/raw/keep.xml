@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Impede que o R8 remova o ícone usado pelas notificações (carregado por nome). -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_stat_pill,@mipmap/ic_launcher,@raw/*" />
+    tools:keep="@drawable/ic_stat_pill,@drawable/aw_*,@layout/agua_widget*,@xml/agua_widget_info,@mipmap/ic_launcher,@raw/*" />

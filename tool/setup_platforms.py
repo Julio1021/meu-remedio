@@ -38,7 +38,7 @@ def android():
         shutil.copy(f, dst / f.name)
     done("ícones das notificações (ic_stat_pill, ic_stat_agua)")
     res = PLAT / "android" / "res"
-    for d in sorted(res.glob("mipmap-*")) + [res / "values"]:
+    for d in sorted(res.glob("mipmap-*")) + [res / "values", res / "values-night", res / "layout", res / "xml"]:
         out = main / "res" / d.name
         out.mkdir(parents=True, exist_ok=True)
         for f in d.iterdir():
@@ -59,6 +59,8 @@ def android():
     shutil.copy(PLAT / "android" / "kotlin" / "MainActivity.kt", kt / "MainActivity.kt")
     done("MainActivity.kt (bateria, tela cheia, tela bloqueada)")
     shutil.copy(PLAT / "android" / "kotlin" / "AguaLembretes.kt", kt / "AguaLembretes.kt")
+    shutil.copy(PLAT / "android" / "kotlin" / "AguaWidget.kt", kt / "AguaWidget.kt")
+    done("AguaWidget.kt (widget da água na tela inicial)")
     done("AguaLembretes.kt (lembretes de água, separados dos remédios)")
     # O motor nativo de lembretes é o plugin local plugins/meu_remedio_alarms:
     # o Flutter registra o AlarmsPlugin em todos os engines (inclusive o

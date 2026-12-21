@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cores do widget de água (tema claro "Vidro Lima"). -->
+<resources>
+    <color name="aw_card">#F5FFFFFF</color>
+    <color name="aw_borda">#1A14160F</color>
+    <color name="aw_ink">#14160F</color>
+    <color name="aw_ink2">#5F6556</color>
+    <color name="aw_btn">#EEF3E5</color>
+    <color name="aw_btn_press">#DCE5CE</color>
+    <color name="aw_lime">#C6FF3D</color>
+    <color name="aw_lime_press">#A9E61E</color>
+    <color name="aw_track">#E3EAD8</color>
+    <color name="aw_chip">#FFF1D6</color>
+    <string name="aw_nome">Água do dia</string>
+    <string name="aw_desc">Seu copo do dia na tela inicial: toque para registrar um gole.</string>
+</resources>

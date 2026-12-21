@@ -262,10 +262,11 @@ object Agua {
     // ------------------------------------------------------------ desenho
 
     /** Copo desenhado com o nível de água do dia (o ícone grande da notificação). */
-    fun copo(frac: Float, fase: Float = 0f, festa: Boolean = false): Bitmap {
+    fun copo(frac: Float, fase: Float = 0f, festa: Boolean = false, px: Int = 192): Bitmap {
         val s = 192
-        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        if (px != s) c.scale(px / s.toFloat(), px / s.toFloat())
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
         p.color = if (festa) Color.parseColor("#C6FF3D") else Color.parseColor("#EEF8D3")
@@ -475,6 +476,35 @@ object Agua {
         p.edit().putString("pend", pend.toString()).putLong("adiar", 0L).commit()
     }
 
+    /**
+     * Desfaz o último gole de hoje sem abrir o app. Se ele ainda está na
+     * fila, sai da fila; se o app já o gravou, entra na fila um "desfazer"
+     * (ml negativo) que o app aplica ao abrir. Devolve os ml desfeitos.
+     */
+    fun desfazer(ctx: Context, agora: Long = System.currentTimeMillis()): Int {
+        val p = prefs(ctx)
+        val pend = pendentes(p)
+        val hoje = dia(agora)
+        for (i in pend.length() - 1 downTo 0) {
+            val e = pend.optJSONArray(i) ?: continue
+            if (dia(e.optLong(0)) == hoje && e.optInt(1) > 0) {
+                val gole = e.optInt(1)
+                val nova = JSONArray()
+                for (k in 0 until pend.length()) if (k != i) nova.put(pend.get(k))
+                p.edit().putString("pend", nova.toString()).commit()
+                return gole
+            }
+        }
+        val ultimo = p.getInt("ultimoMl", 0)
+        if ((p.getString("dia", "") ?: "") == hoje && ultimo > 0 && p.getInt("base", 0) >= ultimo) {
+            pend.put(JSONArray().put(agora).put(-ultimo))
+            // Só um desfazer por vez do que já foi gravado: o app informa o próximo.
+            p.edit().putString("pend", pend.toString()).putInt("ultimoMl", 0).commit()
+            return ultimo
+        }
+        return 0
+    }
+
     /** Entrega ao app os goles da fila e a esvazia. */
     fun drenar(ctx: Context): List<List<Long>> {
         val p = prefs(ctx)
@@ -504,6 +534,7 @@ class AguaAlarmReceiver : BroadcastReceiver() {
             } else {
                 Agua.armar(context, agora)
             }
+            AguaWidgetUi.atualizar(context)
         } catch (_: Exception) {
         }
     }
@@ -523,6 +554,7 @@ class AguaAcaoReceiver : BroadcastReceiver() {
                     val depois = Agua.estado(context)
                     Agua.armar(context)
                     AguaBridge.avisarMudanca()
+                    AguaWidgetUi.atualizar(context)
                     val pr = goAsync()
                     Agua.animarGole(context, antes, depois, gole) {
                         try { pr.finish() } catch (_: Exception) {}
@@ -577,7 +609,9 @@ object AguaBridge {
                             .putInt("base", i("base", 0))
                             .putLong("ultimo", (a["ultimo"] as? Number)?.toLong() ?: 0L)
                             .putInt("seq", i("seq", 0))
+                            .putInt("ultimoMl", i("ultimoMl", 0))
                         ed.commit()
+                        AguaWidgetUi.atualizar(app)
                         val e = Agua.estado(app)
                         if (!e.on || e.bateu) {
                             app.getSystemService(NotificationManager::class.java).cancel(Agua.NOTIF_ID)
@@ -585,6 +619,8 @@ object AguaBridge {
                         result.success(Agua.armar(app))
                     }
                     "drenar" -> result.success(Agua.drenar(app))
+                    "fixarWidget" -> result.success(AguaWidgetUi.fixar(app))
+                    "widgets" -> result.success(AguaWidgetUi.quantos(app))
                     "testar" -> {
                         Agua.mostrarLembrete(app, teste = true)
                         result.success(true)

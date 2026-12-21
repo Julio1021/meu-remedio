@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cores do widget de água no modo escuro. -->
+<resources>
+    <color name="aw_card">#F21B1E15</color>
+    <color name="aw_borda">#26FFFFFF</color>
+    <color name="aw_ink">#F3F7EA</color>
+    <color name="aw_ink2">#A8AF9B</color>
+    <color name="aw_btn">#2B3023</color>
+    <color name="aw_btn_press">#3A4030</color>
+    <color name="aw_lime">#C6FF3D</color>
+    <color name="aw_lime_press">#A9E61E</color>
+    <color name="aw_track">#363B2D</color>
+    <color name="aw_chip">#3D3322</color>
+</resources>
